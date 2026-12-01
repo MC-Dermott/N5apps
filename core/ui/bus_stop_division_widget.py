@@ -25,8 +25,8 @@ import streamlit.components.v1 as components
 def _build_html(dividend, divisor, max_decimals, height, round_dp=None):
     if divisor < 2:
         raise ValueError("divisor must be at least 2")
-    if dividend <= divisor:
-        raise ValueError("dividend must be greater than divisor")
+    if dividend < 1 or int(dividend) != dividend:
+        raise ValueError("dividend must be a positive whole number")
 
     return f"""
     <style>
@@ -53,7 +53,7 @@ def _build_html(dividend, divisor, max_decimals, height, round_dp=None):
       }}
       #bsw-root #bsw-dividendArea{{
         grid-row:2; grid-column:2; border-left: 3px solid var(--ink); border-top: 3px solid var(--ink);
-        border-top-left-radius: 3px; display:flex; gap:3px; padding: 8px 12px 8px 12px;
+        border-top-left-radius: 3px; display:flex; gap:3px; padding: 20px 12px 8px 12px;
       }}
       #bsw-root .digitCell{{
         position:relative; font-family:'Courier New', monospace; font-size:22px; font-weight:600; width:36px; text-align:center;
@@ -73,9 +73,9 @@ def _build_html(dividend, divisor, max_decimals, height, round_dp=None):
       #bsw-root .quotInputBox:focus{{ border-bottom-color: var(--mark-deep); background: #fffaf0; }}
       #bsw-root .quotInputBox::-webkit-outer-spin-button, #bsw-root .quotInputBox::-webkit-inner-spin-button{{ -webkit-appearance:none; margin:0; }}
       #bsw-root .pointGap{{ width:12px; display:flex; align-items:flex-end; font-weight:700; font-size:22px; }}
-      #bsw-root .exchangeBadge{{ position:absolute; top:-16px; left:-2px; font-size:12.5px; font-weight:700; color: var(--exchange); }}
+      #bsw-root .exchangeBadge{{ position:absolute; top:-14px; left:-2px; font-size:12.5px; font-weight:700; color: var(--exchange); }}
       #bsw-root .exchangeInputBox{{
-        position:absolute; top:-19px; left:-5px; width:24px; height:17px;
+        position:absolute; top:-17px; left:-5px; width:24px; height:17px;
         font-family:'Courier New', monospace; font-size:12.5px; font-weight:700;
         text-align:center; line-height:normal; border:none; border-bottom:2px solid var(--exchange);
         background:transparent; color:var(--exchange); outline:none; padding:0; margin:0;
@@ -509,6 +509,9 @@ def _build_html(dividend, divisor, max_decimals, height, round_dp=None):
 
 def render_bus_stop_division_widget(dividend, divisor, max_decimals=10, height=560, round_dp=None):
     """Render the interactive bus-stop division walkthrough for `dividend ÷ divisor`.
+
+    The dividend may be smaller than the divisor, so a fraction can be turned into a decimal
+    (5/8 is dividend=5, divisor=8: the pupil writes 0, then carries on past the decimal point).
 
     Walks the pupil through the long-division method column by column, checking
     each quotient digit and remainder as they go, and reveals whether the

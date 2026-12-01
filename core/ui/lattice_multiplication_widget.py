@@ -1,476 +1,782 @@
 """Interactive step-by-step lattice multiplication widget.
 
-Adapted from the standalone prototype at
-`/Users/luke/Library/CloudStorage/OneDrive-GlowScotland/Resources/Maths/scaffolds/numeracy_scaffolds.html`
-(the "Lattice multiplication" tool) — trimmed to drop that page's own setup panel and
-"type your own numbers"/"random question" modes, since here the two numbers always come from
-the question that's already been generated, following the same pattern as
-bus_stop_division_widget.py.
+Ported from the lattice tool in Luke's standalone scaffolds
+(`Resources/Maths/scaffolds/maths_scaffolds.html`, GitHub `MC-Dermott/maths-scaffolds`), without that
+page's setup panel: the two numbers always come from the question already generated, as in
+bus_stop_division_widget.py. The one difference: the final decimal answer is compared as a number, so
+45.9 is accepted for 45.900. If the standalone lattice changes, port the change here.
 
-Walks the pupil through the lattice method in three stages: fill in the grid's digits around
-the edge, multiply cell by cell (with a per-cell times-table hint toggle), then add down each
-diagonal band with carry boxes — the same mechanic as column_calculation_widget.py's addition
-mode.
-
-Usage:
-
-    from core.ui.lattice_multiplication_widget import render_lattice_multiplication_widget
+Stages: fill in the digits (first number along the top, second down the right-hand side), multiply cell
+by cell (times-table hint), add down each highlighted diagonal with carries, and, for decimals, follow
+the arrows to place the decimal point.
 
     render_lattice_multiplication_widget(a=236, b=47)
+    render_lattice_multiplication_widget(a="3.14", b=24)   # pass decimals as strings to keep trailing zeros
 """
+import json
+import re
+
 import streamlit.components.v1 as components
 
+_TEMPLATE = r"""
+<style>
+  :root{ --latW:54px; --ink:#22282f; --ink-soft:#5b6470; --line:#d8d2c4; --mark:#d9a62c;
+    --mark-deep:#a97a13; --good:#2f6f4a; --good-tint:#eaf3ec; --bad:#b3402b; --bad-tint:#fbeae6;
+    --exchange:#a9455f; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color:var(--ink); }
+  .stageLabel{ font-size: 12.5px; font-weight:600; letter-spacing:.02em; color: var(--mark-deep); margin-bottom: 6px; }
+  .prompt{ font-size: 18px; font-weight:600; margin: 0 0 16px; line-height:1.4; }
+  .stagePrompt{ font-size: 17px; font-weight:600; margin: 6px 0 12px; line-height:1.4; }
+  .checkRow{ display:flex; align-items:center; gap: 12px; margin-bottom: 6px; flex-wrap:wrap; }
+  .blankInput{ font-family:'Courier New', monospace; font-size: 19px; font-weight:600; width: 44px; text-align:center; padding: 7px 8px; border: 1.5px solid var(--line); border-radius:7px; background: #fff; color: var(--ink); outline: none; margin: 0 2px; }
+  .blankInput:focus{ border-color: var(--mark-deep); }
+  .checkFeedback{ font-size: 13.5px; font-weight:600; margin: 2px 0 14px; min-height: 18px; }
+  .checkFeedback.good{ color: var(--good); }
+  .checkFeedback.bad{ color: var(--bad); }
+  .btn{ font-size: 14px; font-weight:600; padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer; color: #fff; background: var(--ink); transition: opacity .12s; }
+  .btn:hover{ opacity:.9; }
+  .btn:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn.secondary{ background:#fff; color:var(--ink); border:1.5px solid var(--line); }
+  .btn.small{ font-size:13px; padding:8px 14px; }
+  .quotHint{ font-size: 12.5px; color: var(--ink-soft); margin: -6px 0 12px; }
+  .finishBox{ background: var(--good-tint); border: 1.5px solid var(--good); border-radius: 8px; padding: 14px 16px; margin: 10px 0 4px; }
+  .finishBox .headline{ font-weight:700; font-size:17px; color: var(--good); margin-bottom:6px; }
+  .finishBox p{ margin: 2px 0; font-size: 14px; color: var(--ink); line-height:1.5; }
+  .finishBox .ans{ font-family:'Courier New', monospace; font-weight:700; }
+  .answerRow{ display:flex; gap:10px; align-items:center; margin-bottom: 8px; flex-wrap:wrap; }
+  .timesTable{ display:none; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; font-family:'Courier New', monospace; font-size:14px; line-height:1.9; margin-bottom:10px; }
+  .timesTable.show{ display:block; }
+  .timesTable .ttHead{ font-weight:600; font-size:12.5px; color:var(--ink-soft); margin-bottom:6px; }
+  .stagePrompt{ font-size:17px; font-weight:600; margin:6px 0 12px; line-height:1.4; }
+  /* ---- lattice multiplication ---- */
+  
+  .latticeGrid{ display:inline-grid; margin: 18px 0; }
+  .latticeCornerCell{ width:var(--latW); height:var(--latW); }
+  .latticeHeaderCell{
+    position:relative; width:var(--latW); height:var(--latW); display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono', monospace; font-weight:700; font-size:22px;
+    border:2px solid var(--ink); background:#fff;
+  }
+  .latticeHeaderCell.solved{ background:#fdf6e3; color: var(--mark-deep); }
+  .latticeDecimalDot{
+    position:absolute; bottom:1px; right:-6px; font-weight:700; font-size:22px;
+    color: var(--ink); pointer-events:none; line-height:1;
+  }
+  .latticeDecimalDotRow{
+    position:absolute; bottom:-13px; left:50%; transform:translateX(-50%);
+    font-weight:700; font-size:22px; color: var(--ink); pointer-events:none; line-height:1;
+  }
+  .latticeGridWrap{ position:relative; display:inline-block; }
+  .latticeDecimalSvg{ position:absolute; top:0; left:0; pointer-events:none; overflow:visible; }
+  .latticeDecimalMarker{ flex:0 0 0; width:0; position:relative; }
+  .latticeDecimalMarker.carry{ height:22px; }
+  .latticeDecimalMarker.ans{ height:32px; }
+  .latticeDecimalMarker.ans span{ position:absolute; left:-7px; bottom:-2px; font-family:'IBM Plex Mono', monospace; font-weight:700; font-size:30px; line-height:1; color: var(--mark-deep); }
+  .latticeGridBlock{ display:flow-root; }
+  .latticeGridBlock .latticeGrid{ display:grid; width:max-content; margin:18px 0 4px; }
+  .latticeGridBlock .latticeGridWrap{ display:block; width:max-content; }
+  .latticeTri{ position:absolute; inset:0; pointer-events:none; background: rgba(217,166,44,.38); }
+  .latticeTri.tens{ clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .latticeTri.units{ clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  .latticeAnswerInput{
+    width:calc(var(--latW) - 10px); height:32px; box-sizing:border-box; text-align:center;
+    font-family:'IBM Plex Mono', monospace; font-size:26px; font-weight:700; color: var(--ink);
+    border:none; border-bottom:3px solid var(--mark-deep); background:transparent; outline:none; padding:0;
+  }
+  .latticeHeaderCell input{
+    width:32px; text-align:center; font-family:'IBM Plex Mono', monospace; font-weight:700; font-size:20px;
+    border:1.5px solid var(--line); border-radius:6px; padding:4px 2px; outline:none; background:#fff; color:var(--ink);
+  }
+  .latticeHeaderCell input:focus{ border-color: var(--mark-deep); }
+  .latticeHeaderCell input.correct{ border-color: var(--good); color: var(--good); }
+  .latticeHeaderCell input.wrong{ border-color: var(--bad); color: var(--bad); }
+  .latticeCell{
+    position:relative; width:var(--latW); height:var(--latW); border:1px solid var(--ink); background:#fff;
+    background-image: linear-gradient(135deg, transparent calc(50% - 1px), var(--line) calc(50% - 1px), var(--line) calc(50% + 1px), transparent calc(50% + 1px));
+  }
+  .latticeCell.active{ background-color:#fdf6e3; }
+  .latticeTens, .latticeUnits{
+    position:absolute; font-family:'IBM Plex Mono', monospace; font-weight:700; font-size:15px; color: var(--good);
+  }
+  .latticeTens{ top:3px; left:5px; }
+  .latticeUnits{ bottom:3px; right:5px; }
+  .latticeTensInput, .latticeUnitsInput{
+    position:absolute; width:20px; height:18px; text-align:center; font-family:'IBM Plex Mono', monospace;
+    font-weight:700; font-size:13px; border:1px solid var(--line); border-radius:4px; padding:0; outline:none; background:#fff; color:var(--ink);
+  }
+  .latticeTensInput{ top:2px; left:3px; }
+  .latticeUnitsInput{ bottom:2px; right:3px; }
+  .latticeTensInput:focus, .latticeUnitsInput:focus{ border-color: var(--mark-deep); }
+  .latticeBandHost{ margin: 4px 0 16px; }
+  .latticeDccRow{ display:flex; align-items:flex-end; gap:0; }
+  .latticeCarryCell{
+    width:var(--latW); flex:0 0 var(--latW); font-family:'IBM Plex Mono', monospace;
+    font-size:16px; font-weight:700; text-align:center; height:22px; line-height:22px;
+    color: var(--exchange);
+  }
+  .latticeCarryInput{
+    width:24px; font-family:'IBM Plex Mono', monospace; font-size:14px; font-weight:700;
+    text-align:center; padding:1px 0; border:1.5px solid var(--line); border-radius:5px;
+    background:#fff; color: var(--ink); outline:none;
+  }
+  .latticeCarryInput:focus{ border-color: var(--mark-deep); }
+  .latticeAnswerCell{
+    width:var(--latW); flex:0 0 var(--latW); font-family:'IBM Plex Mono', monospace;
+    font-size:26px; font-weight:700; text-align:center; height:32px; line-height:32px;
+    color: var(--good);
+  }
+  .latticeAnswerCell.placeholder{ color: transparent; border-bottom: 3px dashed var(--line); }
+  .latticeAnswerCell.active{ background:#fdf6e3; border-radius:6px; color: var(--ink); border-bottom: 3px solid var(--mark-deep); }
 
-def _build_html(a_str, b_str, height):
-    if not a_str.isdigit() or not b_str.isdigit():
-        raise ValueError("a and b must be whole numbers")
+  @media (max-width:480px){
+    :root{ --latW:42px; }
+    .latticeHeaderCell{ font-size:18px; }
+    .latticeHeaderCell input{ width:26px; font-size:16px; }
+  }
+</style>
+<div class="stageLabel" id="lat-stageLabel"></div>
+<p class="prompt" id="lat-promptText"></p>
+<div id="lat-mainHost"></div>
+<script>
+(function(){
+  function el(tag, cls, text){
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  let A_DIGITS = [], B_DIGITS = [], nA = 0, nB = 0;
+  let aDecPlaces = 0, bDecPlaces = 0; // number of decimal digits in the top (A) and right-hand (B) numbers
+  let cells = [];
+  let cellOrder = [], cellPos = 0;
+  let cellAttemptFailed = false; // true once the pupil has got the current cell wrong — reveals the labelled tens/units fallback boxes
+  let bands = [], bandPos = 0;
+  let stage = 'headers'; // 'headers' -> 'cells' -> 'diagonals' -> 'decimalPlace'? -> 'finished'
 
-    return f"""
-    <style>
-      #lat-root{{
-        --ink: #22282f; --ink-soft: #5b6470; --line: #d8d2c4;
-        --mark-deep: #a97a13; --good: #2f6f4a; --good-tint: #eaf3ec;
-        --bad: #b3402b; --bad-tint: #fbeae6; --exchange: #a9455f;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        color: var(--ink);
-      }}
-      #lat-root *{{ box-sizing: border-box; }}
-      #lat-root .stageLabel{{ font-size: 12.5px; font-weight:600; letter-spacing:.02em; color: var(--mark-deep); margin-bottom: 6px; }}
-      #lat-root .prompt{{ font-size: 18px; font-weight:600; margin: 0 0 16px; line-height:1.4; }}
-      #lat-root .stagePrompt{{ font-size: 17px; font-weight:600; margin: 6px 0 12px; line-height:1.4; }}
-      #lat-root .checkRow{{ display:flex; align-items:center; gap: 12px; margin-bottom: 6px; flex-wrap:wrap; }}
-      #lat-root .blankInput{{ font-family:'Courier New', monospace; font-size: 19px; font-weight:600; width: 44px; text-align:center; padding: 7px 8px; border: 1.5px solid var(--line); border-radius:7px; background: #fff; color: var(--ink); outline: none; margin: 0 2px; }}
-      #lat-root .blankInput:focus{{ border-color: var(--mark-deep); }}
-      #lat-root .checkFeedback{{ font-size: 13.5px; font-weight:600; margin: 2px 0 14px; min-height: 18px; }}
-      #lat-root .checkFeedback.good{{ color: var(--good); }}
-      #lat-root .checkFeedback.bad{{ color: var(--bad); }}
-      #lat-root .btn{{ font-size: 14px; font-weight:600; padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer; color: #fff; background: var(--ink); transition: opacity .12s; }}
-      #lat-root .btn:hover{{ opacity:.9; }}
-      #lat-root .btn:disabled{{ opacity:.4; cursor:not-allowed; }}
-      #lat-root .btn.secondary{{ background:#fff; color:var(--ink); border:1.5px solid var(--line); }}
-      #lat-root .btn.small{{ font-size:13px; padding:8px 14px; }}
-      #lat-root .quotHint{{ font-size: 12.5px; color: var(--ink-soft); margin: -6px 0 12px; }}
-      #lat-root .finishBox{{ background: var(--good-tint); border: 1.5px solid var(--good); border-radius: 8px; padding: 14px 16px; margin: 10px 0 4px; }}
-      #lat-root .finishBox .headline{{ font-weight:700; font-size:17px; color: var(--good); margin-bottom:6px; }}
-      #lat-root .finishBox p{{ margin: 2px 0; font-size: 14px; color: var(--ink); line-height:1.5; }}
-      #lat-root .finishBox .ans{{ font-family:'Courier New', monospace; font-weight:700; }}
+  function parseNumberStr(str){
+    str = (str || '').trim();
+    const m = /^(\d+)(?:\.(\d+))?$/.exec(str);
+    if (!m) return null;
+    return { digits: m[1] + (m[2] || ''), dec: m[2] ? m[2].length : 0 };
+  }
 
-      #lat-root .answerRow{{ display:flex; gap:10px; align-items:center; margin-bottom: 8px; flex-wrap:wrap; }}
-      #lat-root .timesTable{{ display:none; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; font-family:'Courier New', monospace; font-size:14px; line-height:1.9; margin-bottom:10px; }}
-      #lat-root .timesTable.show{{ display:block; }}
-      #lat-root .timesTable .ttHead{{ font-weight:600; font-size:12.5px; color:var(--ink-soft); margin-bottom:6px; }}
+  function formatNum(digits, dec){
+    const s = digits.join('');
+    if (!dec) return s;
+    const whole = s.slice(0, s.length - dec) || '0';
+    return whole + '.' + s.slice(s.length - dec);
+  }
 
-      #lat-root .latticeGrid{{ display:inline-grid; margin: 10px 0; }}
-      #lat-root .latticeCornerCell{{ width:54px; height:54px; }}
-      #lat-root .latticeHeaderCell{{ width:54px; height:54px; display:flex; align-items:center; justify-content:center; font-family:'Courier New', monospace; font-weight:700; font-size:22px; border:2px solid var(--ink); background:#fff; }}
-      #lat-root .latticeHeaderCell.solved{{ background:#fdf6e3; color: var(--mark-deep); }}
-      #lat-root .latticeHeaderCell input{{ width:32px; text-align:center; font-family:'Courier New', monospace; font-weight:700; font-size:20px; border:1.5px solid var(--line); border-radius:6px; padding:4px 2px; outline:none; background:#fff; color:var(--ink); }}
-      #lat-root .latticeHeaderCell input:focus{{ border-color: var(--mark-deep); }}
-      #lat-root .latticeHeaderCell input.correct{{ border-color: var(--good); color: var(--good); }}
-      #lat-root .latticeHeaderCell input.wrong{{ border-color: var(--bad); color: var(--bad); }}
-      #lat-root .latticeCell{{
-        position:relative; width:54px; height:54px; border:1px solid var(--ink); background:#fff;
-        background-image: linear-gradient(135deg, transparent calc(50% - 1px), var(--line) calc(50% - 1px), var(--line) calc(50% + 1px), transparent calc(50% + 1px));
-      }}
-      #lat-root .latticeCell.active{{ background-color:#fdf6e3; }}
-      #lat-root .latticeTens, #lat-root .latticeUnits{{ position:absolute; font-family:'Courier New', monospace; font-weight:700; font-size:15px; color: var(--good); }}
-      #lat-root .latticeTens{{ top:3px; left:5px; }}
-      #lat-root .latticeUnits{{ bottom:3px; right:5px; }}
-      #lat-root .latticeTensInput, #lat-root .latticeUnitsInput{{ position:absolute; width:20px; height:18px; text-align:center; font-family:'Courier New', monospace; font-weight:700; font-size:13px; border:1px solid var(--line); border-radius:4px; padding:0; outline:none; background:#fff; color:var(--ink); }}
-      #lat-root .latticeTensInput{{ top:2px; left:3px; }}
-      #lat-root .latticeUnitsInput{{ bottom:2px; right:3px; }}
-      #lat-root .latticeTensInput:focus, #lat-root .latticeUnitsInput:focus{{ border-color: var(--mark-deep); }}
-      #lat-root .latticeBandHost{{ margin: 10px 0 16px; }}
+  function prepareGrid(aRaw, bRaw){
+    const aP = parseNumberStr(aRaw), bP = parseNumberStr(bRaw);
+    A_DIGITS = aP.digits.split('').map(Number);
+    B_DIGITS = bP.digits.split('').map(Number);
+    aDecPlaces = aP.dec; bDecPlaces = bP.dec;
+    nA = A_DIGITS.length; nB = B_DIGITS.length;
+    cells = [];
+    for (let r = 0; r < nB; r++){
+      const row = [];
+      for (let c = 0; c < nA; c++){
+        const product = A_DIGITS[c] * B_DIGITS[r];
+        row.push({ top: A_DIGITS[c], side: B_DIGITS[r], product, tens: Math.floor(product / 10), units: product % 10, solved: false });
+      }
+      cells.push(row);
+    }
+    cellOrder = [];
+    for (let r2 = 0; r2 < nB; r2++) for (let c2 = 0; c2 < nA; c2++) cellOrder.push([r2, c2]);
+    cellPos = 0;
+    cellAttemptFailed = false;
+    stage = 'headers';
+  }
 
-      #lat-root .dccRow{{ display:flex; align-items:flex-end; gap:2px; }}
-      #lat-root .carryCell{{ width:38px; flex:0 0 38px; font-family:'Courier New', monospace; font-size:16px; font-weight:700; text-align:center; height:22px; line-height:22px; color: var(--exchange); }}
-      #lat-root .carryInputBox{{ width:24px; font-family:'Courier New', monospace; font-size:14px; font-weight:700; text-align:center; padding:1px 0; border:1.5px solid var(--line); border-radius:5px; background:#fff; color: var(--ink); outline:none; }}
-      #lat-root .carryInputBox:focus{{ border-color: var(--mark-deep); }}
-      #lat-root .subAnswerCell{{ width:38px; flex:0 0 38px; font-family:'Courier New', monospace; font-size:26px; font-weight:700; text-align:center; height:32px; line-height:32px; color: var(--good); }}
-      #lat-root .subAnswerCell.placeholder{{ color: transparent; border-bottom: 3px dashed var(--line); }}
-      #lat-root .subAnswerCell.active{{ background:#fdf6e3; border-radius:6px; color: var(--ink); border-bottom: 3px solid var(--mark-deep); }}
+  function prepareBands(){
+    const maxBand = (nA - 1) + (nB - 1) + 1;
+    const raw = [];
+    for (let b = 0; b <= maxBand; b++) raw.push([]);
+    for (let r = 0; r < nB; r++){
+      for (let c = 0; c < nA; c++){
+        const cell = cells[r][c];
+        const unitsBand = (nB - 1 - r) + (nA - 1 - c);
+        raw[unitsBand].push(cell.units);
+        raw[unitsBand + 1].push(cell.tens);
+      }
+    }
+    bands = raw.map((contributors, idx) => ({ index: idx, contributors, carryIn: 0, sum: 0, digit: 0, carryOut: 0 }));
+    let carry = 0;
+    bands.forEach(band => {
+      band.carryIn = carry;
+      band.sum = band.contributors.reduce((s, v) => s + v, 0) + carry;
+      band.digit = band.sum % 10;
+      band.carryOut = Math.floor(band.sum / 10);
+      carry = band.carryOut;
+    });
+    if (carry > 0){
+      bands.push({ index: bands.length, contributors: [], carryIn: carry, sum: carry, digit: carry % 10, carryOut: Math.floor(carry / 10) });
+    }
+    bandPos = 0;
+  }
 
-      @media (max-width:480px){{
-        #lat-root .latticeCornerCell, #lat-root .latticeHeaderCell, #lat-root .latticeCell{{ width:42px; height:42px; }}
-        #lat-root .latticeHeaderCell{{ font-size:18px; }}
-        #lat-root .latticeHeaderCell input{{ width:26px; font-size:16px; }}
-      }}
-    </style>
+  function rawBandDigitsStr(){
+    return bands.slice().reverse().map(b => b.digit).join('');
+  }
 
-    <div id="lat-root">
-      <div class="stageLabel" id="lat-stageLabel"></div>
-      <p class="prompt" id="lat-promptText"></p>
-      <div id="lat-mainHost"></div>
-    </div>
+  function finalAnswerStr(){
+    return rawBandDigitsStr().replace(/^0+(?=\d)/, '');
+  }
 
-    <script>
-    (function(){{
-      const A_STR = {a_str!r};
-      const B_STR = {b_str!r};
+  function totalDecPlaces(){
+    return aDecPlaces + bDecPlaces;
+  }
 
-      function el(tag, cls, text){{
-        var e = document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text !== undefined && text !== null) e.textContent = text;
-        return e;
-      }}
-      function finishBox(headline, lines){{
-        var box = el('div', 'finishBox');
-        box.appendChild(el('div', 'headline', headline));
-        lines.forEach(function(l){{ var p = el('p'); p.innerHTML = l; box.appendChild(p); }});
-        return box;
-      }}
+  function finalAnswerDecimalStr(){
+    const totalDec = totalDecPlaces();
+    if (!totalDec) return finalAnswerStr();
+    let raw = rawBandDigitsStr();
+    while (raw.length <= totalDec) raw = '0' + raw;
+    const whole = raw.slice(0, raw.length - totalDec).replace(/^0+(?=\d)/, '') || '0';
+    const dec = raw.slice(raw.length - totalDec);
+    return whole + '.' + dec;
+  }
 
-      var A_DIGITS = A_STR.split('').map(Number);
-      var B_DIGITS = B_STR.split('').map(Number);
-      var nA = A_DIGITS.length, nB = B_DIGITS.length;
-      var cells = [];
-      for (var r = 0; r < nB; r++){{
-        var row = [];
-        for (var c = 0; c < nA; c++){{
-          var product = A_DIGITS[c] * B_DIGITS[r];
-          row.push({{ top: A_DIGITS[c], side: B_DIGITS[r], product: product, tens: Math.floor(product / 10), units: product % 10, solved: false }});
-        }}
-        cells.push(row);
-      }}
-      var cellOrder = [];
-      for (var r2 = 0; r2 < nB; r2++) for (var c2 = 0; c2 < nA; c2++) cellOrder.push([r2, c2]);
-      var cellPos = 0;
-      var bands = [], bandPos = 0;
-      var stage = 'headers';
+  function buildGrid(opts){
+    opts = opts || {};
+    const grid = el('div', 'latticeGrid');
+    grid.style.gridTemplateColumns = `repeat(${nA + 1}, var(--latW))`;
+    grid.style.gridTemplateRows = `repeat(${nB + 1}, var(--latW))`;
+    const aSplit = nA - aDecPlaces; // column index where A's decimal digits begin
+    const bSplit = nB - bDecPlaces; // row index where B's decimal digits begin
 
-      function prepareBands(){{
-        var maxBand = (nA - 1) + (nB - 1) + 1;
-        var raw = [];
-        for (var b = 0; b <= maxBand; b++) raw.push([]);
-        for (var r3 = 0; r3 < nB; r3++){{
-          for (var c3 = 0; c3 < nA; c3++){{
-            var cell = cells[r3][c3];
-            var unitsBand = (nB - 1 - r3) + (nA - 1 - c3);
-            raw[unitsBand].push(cell.units);
-            raw[unitsBand + 1].push(cell.tens);
-          }}
-        }}
-        bands = raw.map(function(contributors, idx){{ return {{ index: idx, contributors: contributors, carryIn: 0, sum: 0, digit: 0, carryOut: 0 }}; }});
-        var carry = 0;
-        bands.forEach(function(band){{
-          band.carryIn = carry;
-          band.sum = band.contributors.reduce(function(s, v){{ return s + v; }}, 0) + carry;
-          band.digit = band.sum % 10;
-          band.carryOut = Math.floor(band.sum / 10);
-          carry = band.carryOut;
-        }});
-        if (carry > 0){{
-          bands.push({{ index: bands.length, contributors: [], carryIn: carry, sum: carry, digit: carry % 10, carryOut: Math.floor(carry / 10) }});
-        }}
-        bandPos = 0;
-      }}
+    for (let c = 0; c < nA; c++){
+      let hc;
+      if (opts.headerInputs){
+        hc = el('div', 'latticeHeaderCell');
+        const hi = document.createElement('input');
+        hi.type = 'text'; hi.inputMode = 'numeric'; hi.maxLength = 1; hi.autocomplete = 'off';
+        hi.id = 'lat-headA' + c;
+        hc.appendChild(hi);
+      } else {
+        hc = el('div', 'latticeHeaderCell solved', String(A_DIGITS[c]));
+      }
+      if (aDecPlaces > 0 && c === aSplit - 1) hc.appendChild(el('span', 'latticeDecimalDot', '.'));
+      grid.appendChild(hc);
+    }
+    grid.appendChild(el('div', 'latticeCornerCell'));
 
-      function finalAnswerStr(){{
-        return bands.slice().reverse().map(function(b){{ return b.digit; }}).join('').replace(/^0+(?=\\d)/, '');
-      }}
+    for (let r = 0; r < nB; r++){
+      for (let c2 = 0; c2 < nA; c2++){
+        const cellData = cells[r][c2];
+        const isActive = opts.activeRC && opts.activeRC[0] === r && opts.activeRC[1] === c2;
+        const cellDiv = el('div', 'latticeCell' + (isActive ? ' active' : ''));
+        if (opts.activeBand !== undefined){
+          const ub = (nB - 1 - r) + (nA - 1 - c2);
+          if (ub === opts.activeBand) cellDiv.appendChild(el('div', 'latticeTri units'));
+          if (ub + 1 === opts.activeBand) cellDiv.appendChild(el('div', 'latticeTri tens'));
+        }
+        if (opts.headerInputs){
+          // blank placeholder — nothing filled in yet at this stage
+        } else if (cellData.solved){
+          cellDiv.appendChild(el('div', 'latticeTens', String(cellData.tens)));
+          cellDiv.appendChild(el('div', 'latticeUnits', String(cellData.units)));
+        } else if (isActive){
+          const tensInp = document.createElement('input');
+          tensInp.type = 'text'; tensInp.inputMode = 'numeric'; tensInp.maxLength = 1; tensInp.autocomplete = 'off';
+          tensInp.className = 'latticeTensInput'; tensInp.id = 'lat-tensInput';
+          const unitsInp = document.createElement('input');
+          unitsInp.type = 'text'; unitsInp.inputMode = 'numeric'; unitsInp.maxLength = 1; unitsInp.autocomplete = 'off';
+          unitsInp.className = 'latticeUnitsInput'; unitsInp.id = 'lat-unitsInput';
+          cellDiv.appendChild(tensInp); cellDiv.appendChild(unitsInp);
+        }
+        grid.appendChild(cellDiv);
+      }
+      let hc2;
+      if (opts.headerInputs){
+        hc2 = el('div', 'latticeHeaderCell');
+        const hi2 = document.createElement('input');
+        hi2.type = 'text'; hi2.inputMode = 'numeric'; hi2.maxLength = 1; hi2.autocomplete = 'off';
+        hi2.id = 'lat-headB' + r;
+        hc2.appendChild(hi2);
+      } else {
+        hc2 = el('div', 'latticeHeaderCell solved', String(B_DIGITS[r]));
+      }
+      if (bDecPlaces > 0 && r === bSplit - 1) hc2.appendChild(el('span', 'latticeDecimalDotRow', '.'));
+      grid.appendChild(hc2);
+    }
+    return grid;
+  }
 
-      function buildGrid(opts){{
-        opts = opts || {{}};
-        var grid = el('div', 'latticeGrid');
-        grid.style.gridTemplateColumns = 'repeat(' + (nA + 1) + ', 54px)';
-        grid.style.gridTemplateRows = 'repeat(' + (nB + 1) + ', 54px)';
-        grid.appendChild(el('div', 'latticeCornerCell'));
+  function render(){
+    const host = document.getElementById('lat-mainHost');
+    const stageLbl = document.getElementById('lat-stageLabel');
+    const promptEl = document.getElementById('lat-promptText');
+    const totalSteps = totalDecPlaces() > 0 ? 4 : 3;
+    stageLbl.textContent =
+      stage === 'headers' ? `Step 1 of ${totalSteps}: fill in the grid` :
+      stage === 'cells' ? `Step 2 of ${totalSteps}: multiply cell by cell` :
+      stage === 'diagonals' ? `Step 3 of ${totalSteps}: add along the diagonals` :
+      stage === 'decimalPlace' ? `Step 4 of ${totalSteps}: place the decimal point` : 'Finished';
+    promptEl.textContent = '';
+    host.innerHTML = '';
+    if (stage === 'headers') renderHeaders(host);
+    else if (stage === 'cells') renderCells(host);
+    else if (stage === 'diagonals') renderDiagonals(host);
+    else if (stage === 'decimalPlace') renderDecimalPlace(host);
+    else renderFinished(host);
+  }
 
-        for (var c = 0; c < nA; c++){{
-          if (opts.headerInputs){{
-            var hc = el('div', 'latticeHeaderCell');
-            var hi = document.createElement('input');
-            hi.type = 'text'; hi.inputMode = 'numeric'; hi.maxLength = 1; hi.autocomplete = 'off';
-            hi.id = 'lat-headA' + c;
-            hc.appendChild(hi);
-            grid.appendChild(hc);
-          }} else {{
-            grid.appendChild(el('div', 'latticeHeaderCell solved', String(A_DIGITS[c])));
-          }}
-        }}
+  function renderHeaders(host){
+    let promptText = `Type each digit of ${formatNum(A_DIGITS, aDecPlaces)} along the top, and each digit of ${formatNum(B_DIGITS, bDecPlaces)} down the right-hand side.`;
+    if (aDecPlaces > 0 || bDecPlaces > 0){
+      promptText += ' The decimal points are already marked for you — just type the digits, in order, ignoring the point.';
+    }
+    host.appendChild(el('p', 'prompt', promptText));
+    host.appendChild(buildGrid({ headerInputs: true }));
 
-        for (var r4 = 0; r4 < nB; r4++){{
-          if (opts.headerInputs){{
-            var hc2 = el('div', 'latticeHeaderCell');
-            var hi2 = document.createElement('input');
-            hi2.type = 'text'; hi2.inputMode = 'numeric'; hi2.maxLength = 1; hi2.autocomplete = 'off';
-            hi2.id = 'lat-headB' + r4;
-            hc2.appendChild(hi2);
-            grid.appendChild(hc2);
-          }} else {{
-            grid.appendChild(el('div', 'latticeHeaderCell solved', String(B_DIGITS[r4])));
-          }}
-          for (var c2 = 0; c2 < nA; c2++){{
-            var cellData = cells[r4][c2];
-            var isActive = opts.activeRC && opts.activeRC[0] === r4 && opts.activeRC[1] === c2;
-            var cellDiv = el('div', 'latticeCell' + (isActive ? ' active' : ''));
-            if (opts.headerInputs){{
-              // blank placeholder \u2014 nothing filled in yet at this stage
-            }} else if (cellData.solved){{
-              cellDiv.appendChild(el('div', 'latticeTens', String(cellData.tens)));
-              cellDiv.appendChild(el('div', 'latticeUnits', String(cellData.units)));
-            }} else if (isActive){{
-              var tensInp = document.createElement('input');
-              tensInp.type = 'text'; tensInp.inputMode = 'numeric'; tensInp.maxLength = 1; tensInp.autocomplete = 'off';
-              tensInp.className = 'latticeTensInput'; tensInp.id = 'lat-tensInput';
-              var unitsInp = document.createElement('input');
-              unitsInp.type = 'text'; unitsInp.inputMode = 'numeric'; unitsInp.maxLength = 1; unitsInp.autocomplete = 'off';
-              unitsInp.className = 'latticeUnitsInput'; unitsInp.id = 'lat-unitsInput';
-              cellDiv.appendChild(tensInp); cellDiv.appendChild(unitsInp);
-            }}
-            grid.appendChild(cellDiv);
-          }}
-        }}
-        return grid;
-      }}
+    const checkRow = el('div', 'checkRow');
+    const checkBtn = el('button', 'btn', 'Check numbers');
+    checkRow.appendChild(checkBtn);
+    host.appendChild(checkRow);
+    const fb = el('div', 'checkFeedback');
+    host.appendChild(fb);
 
-      function render(){{
-        var host = document.getElementById('lat-mainHost');
-        var stageLbl = document.getElementById('lat-stageLabel');
-        var promptEl = document.getElementById('lat-promptText');
-        stageLbl.textContent =
-          stage === 'headers' ? 'Step 1 of 3: fill in the grid' :
-          stage === 'cells' ? 'Step 2 of 3: multiply cell by cell' :
-          stage === 'diagonals' ? 'Step 3 of 3: add along the diagonals' : 'Finished';
-        promptEl.textContent = '';
-        host.innerHTML = '';
-        if (stage === 'headers') renderHeaders(host);
-        else if (stage === 'cells') renderCells(host);
-        else if (stage === 'diagonals') renderDiagonals(host);
-        else renderFinished(host);
-      }}
+    checkBtn.onclick = () => {
+      let ok = true;
+      for (let c = 0; c < nA; c++){
+        const inp = document.getElementById('lat-headA' + c);
+        if (parseInt(inp.value, 10) === A_DIGITS[c]){ inp.classList.remove('wrong'); inp.classList.add('correct'); inp.disabled = true; }
+        else { inp.classList.add('wrong'); ok = false; }
+      }
+      for (let r = 0; r < nB; r++){
+        const inp2 = document.getElementById('lat-headB' + r);
+        if (parseInt(inp2.value, 10) === B_DIGITS[r]){ inp2.classList.remove('wrong'); inp2.classList.add('correct'); inp2.disabled = true; }
+        else { inp2.classList.add('wrong'); ok = false; }
+      }
+      if (ok){
+        fb.textContent = '✓ Correct! Now multiply cell by cell.'; fb.className = 'checkFeedback good';
+        checkBtn.disabled = true;
+        setTimeout(() => { stage = 'cells'; render(); }, 500);
+      } else {
+        fb.textContent = '✗ Check the highlighted boxes and try again.'; fb.className = 'checkFeedback bad';
+      }
+    };
 
-      function renderHeaders(host){{
-        host.appendChild(el('p', 'prompt',
-          'Type each digit of ' + A_DIGITS.join('') + ' along the top, and each digit of ' + B_DIGITS.join('') + ' down the side.'));
-        host.appendChild(buildGrid({{ headerInputs: true }}));
-
-        var checkRow = el('div', 'checkRow');
-        var checkBtn = el('button', 'btn', 'Check numbers');
-        checkRow.appendChild(checkBtn);
-        host.appendChild(checkRow);
-        var fb = el('div', 'checkFeedback');
-        host.appendChild(fb);
-
-        checkBtn.onclick = function(){{
-          var ok = true;
-          for (var c = 0; c < nA; c++){{
-            var inp = document.getElementById('lat-headA' + c);
-            if (parseInt(inp.value, 10) === A_DIGITS[c]){{ inp.classList.remove('wrong'); inp.classList.add('correct'); inp.disabled = true; }}
-            else {{ inp.classList.add('wrong'); ok = false; }}
-          }}
-          for (var r5 = 0; r5 < nB; r5++){{
-            var inp2 = document.getElementById('lat-headB' + r5);
-            if (parseInt(inp2.value, 10) === B_DIGITS[r5]){{ inp2.classList.remove('wrong'); inp2.classList.add('correct'); inp2.disabled = true; }}
-            else {{ inp2.classList.add('wrong'); ok = false; }}
-          }}
-          if (ok){{
-            fb.textContent = '\u2713 Correct! Now multiply cell by cell.'; fb.className = 'checkFeedback good';
+    const headInputs = [];
+    for (let c = 0; c < nA; c++) headInputs.push({ inp: document.getElementById('lat-headA' + c), want: A_DIGITS[c] });
+    for (let r = 0; r < nB; r++) headInputs.push({ inp: document.getElementById('lat-headB' + r), want: B_DIGITS[r] });
+    headInputs.forEach((h, idx) => {
+      h.inp.addEventListener('input', () => {
+        h.inp.classList.remove('wrong');
+        if (h.inp.value.trim() === '') return;
+        if (parseInt(h.inp.value, 10) === h.want){
+          h.inp.classList.add('correct'); h.inp.disabled = true;
+          const next = headInputs.slice(idx + 1).find(x => !x.inp.disabled);
+          if (next) next.inp.focus();
+          else if (headInputs.every(x => x.inp.disabled)){
+            fb.textContent = '✓ Correct! Now multiply cell by cell.'; fb.className = 'checkFeedback good';
             checkBtn.disabled = true;
-            setTimeout(function(){{ stage = 'cells'; render(); }}, 500);
-          }} else {{
-            fb.textContent = '\u2717 Check the highlighted boxes and try again.'; fb.className = 'checkFeedback bad';
-          }}
-        }};
-      }}
+            setTimeout(() => { stage = 'cells'; render(); }, 500);
+          }
+        } else {
+          h.inp.classList.add('wrong');
+        }
+      });
+    });
+    setTimeout(() => headInputs[0].inp.focus(), 30);
+  }
 
-      function renderCells(host){{
-        var act = cellPos < cellOrder.length ? cellOrder[cellPos] : null;
-        if (!act){{
-          host.appendChild(el('p', 'prompt', 'Every cell is filled in.'));
-          setTimeout(function(){{ stage = 'diagonals'; prepareBands(); render(); }}, 600);
-          return;
-        }}
-        var r6 = act[0], c6 = act[1];
-        var cellData = cells[r6][c6];
-        host.appendChild(el('p', 'prompt',
-          'Multiply the top digit by the side digit: ' + cellData.top + ' \u00d7 ' + cellData.side + '. Write the tens digit above the line, the units digit below.'));
-        host.appendChild(buildGrid({{ activeRC: act }}));
+  function renderCells(host){
+    const act = cellPos < cellOrder.length ? cellOrder[cellPos] : null;
+    if (!act){
+      host.appendChild(el('p', 'prompt', 'Every cell is filled in.'));
+      setTimeout(() => { stage = 'diagonals'; prepareBands(); render(); }, 600);
+      return;
+    }
+    const [r, c] = act;
+    const cellData = cells[r][c];
+    host.appendChild(el('p', 'prompt',
+      `Multiply the top digit by the side digit: ${cellData.top} × ${cellData.side}. Write the tens digit above the line, the units digit below.`));
+    host.appendChild(buildGrid({ activeRC: act }));
 
-        var hintRow = el('div', 'answerRow');
-        var hintBtn = el('button', 'btn secondary small', 'Show \u00d7' + cellData.side + ' table');
-        hintRow.appendChild(hintBtn);
-        host.appendChild(hintRow);
-        var hintHost = el('div', 'timesTable');
-        host.appendChild(hintHost);
-        hintBtn.onclick = function(){{
-          if (!hintHost.classList.contains('show')){{
-            var lines = '<div class="ttHead">\u00d7' + cellData.side + ' table</div>';
-            for (var i = 1; i <= 12; i++) lines += i + ' \u00d7 ' + cellData.side + ' = ' + (i * cellData.side) + '<br>';
-            hintHost.innerHTML = lines;
-            hintHost.classList.add('show');
-            hintBtn.textContent = 'Hide table';
-          }} else {{
-            hintHost.classList.remove('show');
-            hintBtn.textContent = 'Show \u00d7' + cellData.side + ' table';
-          }}
-        }};
+    const hintRow = el('div', 'answerRow');
+    const hintBtn = el('button', 'btn secondary small', `Show ×${cellData.side} table`);
+    hintRow.appendChild(hintBtn);
+    host.appendChild(hintRow);
+    const hintHost = el('div', 'timesTable');
+    host.appendChild(hintHost);
+    hintBtn.onclick = () => {
+      if (!hintHost.classList.contains('show')){
+        let lines = `<div class="ttHead">×${cellData.side} table</div>`;
+        for (let i = 1; i <= 12; i++) lines += `${i} × ${cellData.side} = ${i * cellData.side}<br>`;
+        hintHost.innerHTML = lines;
+        hintHost.classList.add('show');
+        hintBtn.textContent = 'Hide table';
+      } else {
+        hintHost.classList.remove('show');
+        hintBtn.textContent = `Show ×${cellData.side} table`;
+      }
+    };
 
-        var checkRow = el('div', 'checkRow');
-        var tensLabel = el('span', null, 'Tens:');
-        var tensAns = document.createElement('input');
-        tensAns.type = 'text'; tensAns.inputMode = 'numeric'; tensAns.maxLength = 1; tensAns.className = 'blankInput'; tensAns.id = 'lat-tensAnswer';
-        var unitsLabel = el('span', null, 'Units:');
-        var unitsAns = document.createElement('input');
-        unitsAns.type = 'text'; unitsAns.inputMode = 'numeric'; unitsAns.maxLength = 1; unitsAns.className = 'blankInput'; unitsAns.id = 'lat-unitsAnswer';
-        var checkBtn = el('button', 'btn', 'Check');
-        checkRow.appendChild(tensLabel); checkRow.appendChild(tensAns);
-        checkRow.appendChild(unitsLabel); checkRow.appendChild(unitsAns);
-        checkRow.appendChild(checkBtn);
-        host.appendChild(checkRow);
-        var fb = el('div', 'checkFeedback');
-        host.appendChild(fb);
+    const checkRow = el('div', 'checkRow');
+    const checkBtn = el('button', 'btn', 'Check');
+    checkRow.appendChild(checkBtn);
+    host.appendChild(checkRow);
+    const fb = el('div', 'checkFeedback');
+    host.appendChild(fb);
 
-        function doCheck(){{
-          var tv = tensAns.value.trim() === '' ? 0 : parseInt(tensAns.value, 10);
-          var uv = parseInt(unitsAns.value, 10);
-          if (isNaN(uv)){{ fb.textContent = 'Type at least the units digit.'; fb.className = 'checkFeedback bad'; return; }}
-          if (tv === cellData.tens && uv === cellData.units){{
-            fb.textContent = '\u2713 Correct!'; fb.className = 'checkFeedback good';
-            cellData.solved = true;
-            cellPos++;
-            tensAns.disabled = true; unitsAns.disabled = true; checkBtn.disabled = true;
-            setTimeout(render, 350);
-          }} else {{
-            fb.textContent = '\u2717 Not quite \u2014 check ' + cellData.top + ' \u00d7 ' + cellData.side + ' and try again.'; fb.className = 'checkFeedback bad';
-            tensAns.value = ''; unitsAns.value = ''; unitsAns.focus();
-          }}
-        }}
-        checkBtn.onclick = doCheck;
-        unitsAns.addEventListener('keydown', function(e){{ if (e.key === 'Enter') doCheck(); }});
-        tensAns.addEventListener('keydown', function(e){{ if (e.key === 'Enter') doCheck(); }});
-        setTimeout(function(){{ unitsAns.focus(); }}, 30);
-      }}
+    const fallbackHost = el('div', 'answerRow');
+    host.appendChild(fallbackHost);
+    let tensAns = null, unitsAns = null;
 
-      function renderBandStrip(bandHost){{
-        bandHost.innerHTML = '';
-        var n = bands.length;
-        var carryRow = el('div', 'dccRow');
-        var ansRow = el('div', 'dccRow');
-        for (var i = n - 1; i >= 0; i--){{
-          var band = bands[i];
-          var solvedHere = i < bandPos;
-          var isActive = i === bandPos;
-          if (i === 0){{
-            carryRow.appendChild(el('div', 'carryCell'));
-          }} else if (solvedHere){{
-            carryRow.appendChild(el('div', 'carryCell', band.carryIn ? '+' + band.carryIn : ''));
-          }} else {{
-            var wrap = el('div', 'carryCell');
-            var inp = document.createElement('input');
-            inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 1; inp.autocomplete = 'off';
-            inp.className = 'carryInputBox'; inp.id = 'lat-carryInput' + i;
-            wrap.appendChild(inp);
-            carryRow.appendChild(wrap);
-          }}
-          if (solvedHere) ansRow.appendChild(el('div', 'subAnswerCell', String(band.digit)));
-          else if (isActive) ansRow.appendChild(el('div', 'subAnswerCell placeholder active', '?'));
-          else ansRow.appendChild(el('div', 'subAnswerCell placeholder', ''));
-        }}
-        bandHost.appendChild(carryRow);
-        bandHost.appendChild(ansRow);
-        if (bandPos > 0){{
-          bandHost.querySelectorAll('.carryInputBox').forEach(function(inp){{
-            inp.addEventListener('input', function(){{ inp.value = inp.value.replace(/[^0-9]/g, '').slice(0, 1); }});
-            inp.addEventListener('keydown', function(e){{ if (e.key === 'Enter'){{ var b = document.getElementById('lat-bandAnswerInput'); if (b) document.querySelector('#lat-mainHost .checkRow .btn').click(); }} }});
-          }});
-        }}
-      }}
+    function showFallback(){
+      if (tensAns) return;
+      fallbackHost.appendChild(el('span', null, 'Tens:'));
+      tensAns = document.createElement('input');
+      tensAns.type = 'text'; tensAns.inputMode = 'numeric'; tensAns.maxLength = 1; tensAns.className = 'blankInput'; tensAns.id = 'lat-tensAnswer'; tensAns.style.width = '44px';
+      fallbackHost.appendChild(tensAns);
+      fallbackHost.appendChild(el('span', null, 'Units:'));
+      unitsAns = document.createElement('input');
+      unitsAns.type = 'text'; unitsAns.inputMode = 'numeric'; unitsAns.maxLength = 1; unitsAns.className = 'blankInput'; unitsAns.id = 'lat-unitsAnswer'; unitsAns.style.width = '44px';
+      fallbackHost.appendChild(unitsAns);
+      tensAns.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
+      unitsAns.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
+      wireAuto(tensAns, unitsAns);
+      setTimeout(() => tensAns.focus(), 30);
+    }
+    if (cellAttemptFailed) showFallback();
 
-      function renderDiagonals(host){{
-        host.appendChild(el('p', 'prompt', 'Every cell is multiplied out. Now add down each diagonal strip, starting from the right.'));
-        host.appendChild(buildGrid({{}}));
+    const gridTensInp = document.getElementById('lat-tensInput');
+    const gridUnitsInp = document.getElementById('lat-unitsInput');
 
-        var n = bands.length;
-        var act = bandPos < n ? bands[bandPos] : null;
+    function doCheck(){
+      let tv, uv;
+      if (unitsAns){
+        tv = tensAns.value.trim() === '' ? 0 : parseInt(tensAns.value, 10);
+        uv = parseInt(unitsAns.value, 10);
+      } else {
+        tv = gridTensInp.value.trim() === '' ? 0 : parseInt(gridTensInp.value, 10);
+        uv = parseInt(gridUnitsInp.value, 10);
+      }
+      if (isNaN(uv)){ fb.textContent = 'Type at least the units digit.'; fb.className = 'checkFeedback bad'; return; }
+      if (tv === cellData.tens && uv === cellData.units){
+        fb.textContent = '✓ Correct!'; fb.className = 'checkFeedback good';
+        cellData.solved = true;
+        cellPos++;
+        cellAttemptFailed = false;
+        gridTensInp.disabled = true; gridUnitsInp.disabled = true; checkBtn.disabled = true;
+        if (tensAns) tensAns.disabled = true;
+        if (unitsAns) unitsAns.disabled = true;
+        setTimeout(render, 350);
+      } else {
+        cellAttemptFailed = true;
+        fb.textContent = `✗ Not quite — check ${cellData.top} × ${cellData.side} and try again. Use the boxes below to help place each digit.`;
+        fb.className = 'checkFeedback bad';
+        gridTensInp.value = ''; gridUnitsInp.value = '';
+        showFallback();
+        tensAns.value = ''; unitsAns.value = ''; tensAns.focus();
+      }
+    }
+    checkBtn.onclick = doCheck;
+    if (gridUnitsInp) gridUnitsInp.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
+    if (gridTensInp) gridTensInp.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
 
-        var bandHost = el('div', 'latticeBandHost');
-        host.appendChild(bandHost);
-        renderBandStrip(bandHost);
+    function autoCheck(tensEl, unitsEl){
+      const uv = parseInt(unitsEl.value, 10);
+      if (isNaN(uv)) return;
+      const tv = tensEl.value.trim() === '' ? 0 : parseInt(tensEl.value, 10);
+      if (tv === cellData.tens && uv === cellData.units) doCheck();
+    }
+    function wireAuto(tensEl, unitsEl){
+      tensEl.addEventListener('input', () => {
+        tensEl.value = tensEl.value.replace(/[^0-9]/g, '').slice(0, 1);
+        if (tensEl.value !== '') unitsEl.focus();
+        autoCheck(tensEl, unitsEl);
+      });
+      unitsEl.addEventListener('input', () => {
+        unitsEl.value = unitsEl.value.replace(/[^0-9]/g, '').slice(0, 1);
+        autoCheck(tensEl, unitsEl);
+      });
+    }
+    if (gridTensInp && gridUnitsInp) wireAuto(gridTensInp, gridUnitsInp);
+    setTimeout(() => { if (!cellAttemptFailed && gridTensInp) gridTensInp.focus(); }, 30);
+  }
 
-        if (!act){{
-          setTimeout(function(){{ stage = 'finished'; render(); }}, 700);
-          return;
-        }}
+  function gridBlock(inner){
+    const blk = el('div', 'latticeGridBlock');
+    const pad = Math.max(0, bands.length - nA);
+    blk.style.paddingLeft = `calc(var(--latW) * ${pad})`;
+    blk.appendChild(inner);
+    return blk;
+  }
 
-        var exprParts = act.contributors.slice();
-        var exprStr = exprParts.length ? exprParts.join(' + ') : '0';
-        if (act.carryIn) exprStr += (exprParts.length ? ' + ' : '') + act.carryIn + ' carried in';
-        host.appendChild(el('p', 'stagePrompt', 'Add this diagonal: ' + exprStr + '.'));
-        if (bandPos < n - 1){{
-          host.appendChild(el('div', 'quotHint', 'Type the digit below the line. If the total is 10 or more, write the carried ten in the small box above the next diagonal too \u2014 then check them together.'));
-        }} else {{
-          host.appendChild(el('div', 'quotHint', 'This is the last diagonal \u2014 just type the digit below the line.'));
-        }}
+  function renderDiagonals(host){
+    host.appendChild(el('p', 'prompt', 'Every cell is multiplied out. Now add down each diagonal strip, starting from the right.'));
 
-        var checkRow = el('div', 'checkRow');
-        var answerInput = document.createElement('input');
-        answerInput.type = 'text'; answerInput.inputMode = 'numeric'; answerInput.className = 'blankInput'; answerInput.id = 'lat-bandAnswerInput'; answerInput.style.width = '60px';
-        var checkBtn = el('button', 'btn', 'Check');
-        checkRow.appendChild(answerInput); checkRow.appendChild(checkBtn);
-        host.appendChild(checkRow);
-        var fb = el('div', 'checkFeedback');
-        host.appendChild(fb);
+    const n = bands.length;
+    const act = bandPos < n ? bands[bandPos] : null;
 
-        function doCheck(){{
-          var val = parseInt(answerInput.value, 10);
-          if (isNaN(val)){{ fb.textContent = 'Type a number in the box first.'; fb.className = 'checkFeedback bad'; return; }}
-          var isLast = bandPos === n - 1;
-          var carryEl = isLast ? null : document.getElementById('lat-carryInput' + (bandPos + 1));
-          var rawCarry = carryEl ? carryEl.value.trim() : '';
-          var carryVal = rawCarry === '' ? 0 : parseInt(rawCarry, 10);
-          var answerOk = val === act.digit;
-          var carryOk = isLast ? true : (carryVal === act.carryOut);
+    const sumWrap = el('div', 'latticeSumWrap');
+    sumWrap.appendChild(gridBlock(buildGrid({ activeBand: act ? act.index : undefined })));
+    const bandHost = el('div', 'latticeBandHost');
+    sumWrap.appendChild(bandHost);
+    host.appendChild(sumWrap);
+    renderBandStrip(bandHost);
 
-          if (answerOk && carryOk){{
-            fb.textContent = '\u2713 Correct!'; fb.className = 'checkFeedback good';
-            bandPos++;
-            answerInput.disabled = true; checkBtn.disabled = true;
-            setTimeout(render, 350);
-            return;
-          }}
-          var rawSum = exprParts.reduce(function(s, v){{ return s + v; }}, 0) + act.carryIn;
-          if (!answerOk && act.carryOut === 1 && val === rawSum){{
-            fb.textContent = "That's the full total for this diagonal. Write just the last digit here, and carry the other digit into the box above the next diagonal.";
-          }} else if (!answerOk){{
-            fb.textContent = '\u2717 Not quite \u2014 check the digit and try again.';
-          }} else if (act.carryOut >= 1){{
-            fb.textContent = "The digit is right, but this diagonal totals 10 or more \u2014 don't forget to carry.";
-          }} else {{
-            fb.textContent = "The digit is right, but check the carry box \u2014 this diagonal doesn't need one.";
-          }}
-          fb.className = 'checkFeedback bad';
-          if (!answerOk){{ answerInput.value = ''; answerInput.focus(); }}
-          if (!carryOk && carryEl){{ carryEl.value = ''; if (answerOk) carryEl.focus(); }}
-        }}
-        checkBtn.onclick = doCheck;
-        answerInput.addEventListener('keydown', function(e){{ if (e.key === 'Enter') doCheck(); }});
-        setTimeout(function(){{ answerInput.focus(); }}, 30);
-      }}
+    if (!act){
+      setTimeout(() => { stage = totalDecPlaces() > 0 ? 'decimalPlace' : 'finished'; render(); }, 700);
+      return;
+    }
 
-      function renderFinished(host){{
-        var aVal = A_DIGITS.join(''), bVal = B_DIGITS.join('');
-        host.appendChild(buildGrid({{}}));
-        var bandHost = el('div', 'latticeBandHost');
-        host.appendChild(bandHost);
-        renderBandStrip(bandHost);
-        host.appendChild(finishBox('Finished!', [aVal + ' \u00d7 ' + bVal + ' = <span class="ans">' + finalAnswerStr() + '</span>']));
-      }}
+    host.appendChild(el('p', 'stagePrompt', 'Add up the highlighted diagonal, including any carried number.'));
+    if (bandPos < n - 1){
+      host.appendChild(el('div', 'quotHint', 'Type the digit in the box below the line. If the total is 10 or more, write the carried ten in the small box above the next diagonal too — then press Check.'));
+    } else {
+      host.appendChild(el('div', 'quotHint', 'This is the last diagonal — just type the digit in the box below the line.'));
+    }
 
-      render();
-    }})();
-    </script>
-    """
+    const checkRow = el('div', 'checkRow');
+    const checkBtn = el('button', 'btn', 'Check');
+    checkRow.appendChild(checkBtn);
+    host.appendChild(checkRow);
+    const fb = el('div', 'checkFeedback');
+    host.appendChild(fb);
+
+    const answerInput = document.getElementById('lat-bandAnswerInput');
+
+    function doCheck(){
+      const val = parseInt(answerInput.value, 10);
+      if (isNaN(val)){ fb.textContent = 'Type a number in the box first.'; fb.className = 'checkFeedback bad'; return; }
+      const isLast = bandPos === n - 1;
+      const carryEl = isLast ? null : document.getElementById('lat-carryInput' + (bandPos + 1));
+      const rawCarry = carryEl ? carryEl.value.trim() : '';
+      const carryVal = rawCarry === '' ? 0 : parseInt(rawCarry, 10);
+      const answerOk = val === act.digit;
+      const carryOk = isLast ? true : (carryVal === act.carryOut);
+
+      if (answerOk && carryOk){
+        fb.textContent = '✓ Correct!'; fb.className = 'checkFeedback good';
+        bandPos++;
+        answerInput.disabled = true; checkBtn.disabled = true;
+        if (carryEl) carryEl.disabled = true;
+        setTimeout(render, 350);
+        return;
+      }
+      if (!answerOk && act.carryOut === 1 && val === act.sum){
+        fb.textContent = "That's the full total for this diagonal. Write just the last digit here, and carry the other digit into the box above the next diagonal.";
+      } else if (!answerOk){
+        fb.textContent = '✗ Not quite — check the digit and try again.';
+      } else if (act.carryOut >= 1){
+        fb.textContent = "The digit is right, but this diagonal totals 10 or more — don't forget to carry.";
+      } else {
+        fb.textContent = "The digit is right, but check the carry box — this diagonal doesn't need one.";
+      }
+      fb.className = 'checkFeedback bad';
+      if (!answerOk){ answerInput.value = ''; answerInput.focus(); }
+      if (!carryOk && carryEl){ carryEl.value = ''; if (answerOk) carryEl.focus(); }
+    }
+    checkBtn.onclick = doCheck;
+    const nextCarryInput = document.getElementById('lat-carryInput' + (bandPos + 1));
+    [answerInput, nextCarryInput].forEach(inp => {
+      if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
+    });
+    function autoCheck(){
+      const val = parseInt(answerInput.value, 10);
+      if (isNaN(val) || val !== act.digit) return;
+      const rawCarry = nextCarryInput ? nextCarryInput.value.trim() : '';
+      const carryVal = rawCarry === '' ? 0 : parseInt(rawCarry, 10);
+      if (!nextCarryInput || carryVal === act.carryOut) doCheck();
+    }
+    answerInput.addEventListener('input', () => {
+      if (nextCarryInput && act.carryOut > 0 && parseInt(answerInput.value, 10) === act.digit && nextCarryInput.value === '') nextCarryInput.focus();
+      autoCheck();
+    });
+    if (nextCarryInput) nextCarryInput.addEventListener('input', autoCheck);
+    setTimeout(() => answerInput.focus(), 30);
+  }
+
+  function renderBandStrip(bandHost, opts){
+    opts = opts || {};
+    const markDecimal = opts.markDecimal || 0;
+    bandHost.innerHTML = '';
+    const n = bands.length;
+    const carryRow = el('div', 'latticeDccRow');
+    const ansRow = el('div', 'latticeDccRow');
+    for (let i = n - 1; i >= 0; i--){
+      if (markDecimal > 0 && i === markDecimal - 1){
+        carryRow.appendChild(el('div', 'latticeDecimalMarker carry'));
+        const mk = el('div', 'latticeDecimalMarker ans');
+        mk.appendChild(el('span', null, '.'));
+        ansRow.appendChild(mk);
+      }
+      const band = bands[i];
+      const isActive = i === bandPos;
+      if (i === 0 || i > bandPos + 1){
+        carryRow.appendChild(el('div', 'latticeCarryCell'));
+      } else if (i <= bandPos){
+        carryRow.appendChild(el('div', 'latticeCarryCell', band.carryIn ? '+' + band.carryIn : ''));
+      } else {
+        const wrap = el('div', 'latticeCarryCell');
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 1; inp.autocomplete = 'off';
+        inp.className = 'latticeCarryInput'; inp.id = 'lat-carryInput' + i;
+        inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^0-9]/g, '').slice(0, 1); });
+        wrap.appendChild(inp);
+        carryRow.appendChild(wrap);
+      }
+      if (i < bandPos) ansRow.appendChild(el('div', 'latticeAnswerCell', String(band.digit)));
+      else if (isActive){
+        const cell = el('div', 'latticeAnswerCell');
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 2; inp.autocomplete = 'off';
+        inp.className = 'latticeAnswerInput'; inp.id = 'lat-bandAnswerInput';
+        inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^0-9]/g, '').slice(0, 2); });
+        cell.appendChild(inp);
+        ansRow.appendChild(cell);
+      }
+      else ansRow.appendChild(el('div', 'latticeAnswerCell placeholder', ''));
+    }
+    bandHost.appendChild(carryRow);
+    bandHost.appendChild(ansRow);
+  }
+
+  function drawDecimalArrows(grid, svg){
+    const gw = grid.offsetWidth, gh = grid.offsetHeight;
+    if (!gw || !gh) return;
+    const W = gw / (nA + 1), H = gh / (nB + 1);
+    svg.setAttribute('width', gw);
+    svg.setAttribute('height', gh);
+    svg.setAttribute('viewBox', `0 0 ${gw} ${gh}`);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    svg.innerHTML = '';
+
+    const defs = document.createElementNS(svgNS, 'defs');
+    defs.innerHTML = `
+      <marker id="latArrowDeep" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 z" fill="var(--mark-deep)"></path>
+      </marker>
+      <marker id="latArrowExchange" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 z" fill="var(--exchange)"></path>
+      </marker>`;
+    svg.appendChild(defs);
+
+    function drawLine(x1, y1, x2, y2, color, marker){
+      if (Math.hypot(x2 - x1, y2 - y1) < 1) return;
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+      line.setAttribute('stroke', color);
+      line.setAttribute('stroke-width', 3);
+      line.setAttribute('marker-end', `url(#${marker})`);
+      svg.appendChild(line);
+    }
+
+    const Xsplit = (nA - aDecPlaces) * W;
+    const Ysplit = (1 + nB - bDecPlaces) * H;
+    const bottomY = (nB + 1) * H;
+    const rightX = (nA + 1) * W;
+
+    if (aDecPlaces > 0) drawLine(Xsplit, 2, Xsplit, Ysplit, 'var(--mark-deep)', 'latArrowDeep');
+    if (bDecPlaces > 0) drawLine(rightX - 2, Ysplit, Xsplit, Ysplit, 'var(--mark-deep)', 'latArrowDeep');
+
+    const distToBottom = bottomY - Ysplit;
+    const distToLeft = Xsplit;
+    const steps = Math.min(distToBottom, distToLeft);
+    const endX = Xsplit - steps, endY = Ysplit + steps;
+    drawLine(Xsplit, Ysplit, endX, endY, 'var(--exchange)', 'latArrowExchange');
+  }
+
+  function renderDecimalPlace(host){
+    const totalDec = totalDecPlaces();
+    const aVal = formatNum(A_DIGITS, aDecPlaces), bVal = formatNum(B_DIGITS, bDecPlaces);
+    host.appendChild(el('p', 'prompt', 'Every diagonal is added. Now work out where the decimal point goes in the answer.'));
+    host.appendChild(el('div', 'quotHint',
+      `Follow the arrows: straight down from the decimal point in ${aVal}, straight across from the decimal point in ${bVal}, then diagonally down to the total — that tells you how many digits come after the point.`));
+
+    const gridWrap = el('div', 'latticeGridWrap');
+    const grid = buildGrid({});
+    gridWrap.appendChild(grid);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'latticeDecimalSvg');
+    gridWrap.appendChild(svg);
+    const sumWrap = el('div', 'latticeSumWrap');
+    sumWrap.appendChild(gridBlock(gridWrap));
+    const bandHost = el('div', 'latticeBandHost');
+    sumWrap.appendChild(bandHost);
+    host.appendChild(sumWrap);
+    requestAnimationFrame(() => drawDecimalArrows(grid, svg));
+    renderBandStrip(bandHost, { markDecimal: totalDec });
+
+    const checkRow = el('div', 'checkRow');
+    const answerInput = document.createElement('input');
+    answerInput.type = 'text'; answerInput.inputMode = 'decimal'; answerInput.className = 'blankInput'; answerInput.id = 'lat-decimalAnswerInput'; answerInput.style.width = '170px';
+    answerInput.placeholder = `${aVal} × ${bVal}`;
+    const checkBtn = el('button', 'btn', 'Check');
+    checkRow.appendChild(answerInput); checkRow.appendChild(checkBtn);
+    host.appendChild(checkRow);
+    const fb = el('div', 'checkFeedback');
+    host.appendChild(fb);
+
+    const correct = finalAnswerDecimalStr();
+    const sameAnswer = v => /^\d*\.?\d+$/.test(v) && Number(v) === Number(correct);
+
+    function doCheck(){
+      const val = answerInput.value.trim();
+      if (!val){ fb.textContent = 'Type the final answer, including the decimal point.'; fb.className = 'checkFeedback bad'; return; }
+      if (sameAnswer(val)){
+        fb.textContent = '✓ Correct!'; fb.className = 'checkFeedback good';
+        answerInput.disabled = true; checkBtn.disabled = true;
+        setTimeout(() => { stage = 'finished'; render(); }, 450);
+      } else {
+        fb.textContent = `✗ Not quite — count the digits after the point using the arrows above (${totalDec} decimal place${totalDec === 1 ? '' : 's'} in total) and try again.`;
+        fb.className = 'checkFeedback bad';
+        answerInput.value = ''; answerInput.focus();
+      }
+    }
+    checkBtn.onclick = doCheck;
+    answerInput.addEventListener('keydown', e => { if (e.key === 'Enter') doCheck(); });
+    answerInput.addEventListener('input', () => { if (sameAnswer(answerInput.value.trim())) doCheck(); });
+    setTimeout(() => answerInput.focus(), 30);
+  }
+
+  function renderFinished(host){
+    const aVal = formatNum(A_DIGITS, aDecPlaces), bVal = formatNum(B_DIGITS, bDecPlaces);
+    const totalDec = totalDecPlaces();
+    const sumWrap = el('div', 'latticeSumWrap');
+    sumWrap.appendChild(gridBlock(buildGrid({})));
+    const bandHost = el('div', 'latticeBandHost');
+    sumWrap.appendChild(bandHost);
+    host.appendChild(sumWrap);
+    renderBandStrip(bandHost, { markDecimal: totalDec });
+    const box = el('div', 'finishBox');
+    box.appendChild(el('div', 'headline', 'Finished!'));
+    const p = document.createElement('p');
+    const answer = totalDec > 0 ? finalAnswerDecimalStr() : finalAnswerStr();
+    p.innerHTML = `${aVal} × ${bVal} = <span class="ans">${answer}</span>`;
+    box.appendChild(p);
+    host.appendChild(box);
+  }
+
+  prepareGrid(__A__, __B__);
+  render();
+})();
+</script>
+"""
 
 
-def render_lattice_multiplication_widget(a, b, height=780):
-    """Render the interactive lattice multiplication walkthrough for `a \u00d7 b`.
+def _number_str(value):
+    s = value if isinstance(value, str) else format(value, "f") if isinstance(value, float) else str(value)
+    if isinstance(value, float):
+        s = s.rstrip("0").rstrip(".")
+    if not re.fullmatch(r"\d+(\.\d+)?", s):
+        raise ValueError(f"lattice numbers must be non-negative decimals, got {value!r}")
+    return s
 
-    a, b: whole numbers (int or numeric string, no decimal points). Walks the pupil through
-    filling in the grid, multiplying cell by cell (with a per-cell times-table hint), then
-    adding down each diagonal band with carrying — reveals the final product once every band
-    is solved.
-    """
-    html_code = _build_html(str(a), str(b), height)
-    components.html(html_code, height=height, scrolling=True)
+
+def _build_html(a, b):
+    return (_TEMPLATE.replace("__A__", json.dumps(_number_str(a)))
+            .replace("__B__", json.dumps(_number_str(b))))
+
+
+def render_lattice_multiplication_widget(a, b, height=820):
+    """Render the interactive lattice walkthrough for `a \u00d7 b` (whole numbers or decimals)."""
+    components.html(_build_html(a, b), height=height, scrolling=True)
