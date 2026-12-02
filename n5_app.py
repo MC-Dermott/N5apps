@@ -334,6 +334,29 @@ st.divider()
 
 # --- Unit and topic selection ---
 topic_registry = QUAL_REGISTRY[qualification]
+
+
+def _jump_to_topic(unit, qtype, search_key):
+    """Button callback: point the Unit / Topic selectors at a search result and clear the search box."""
+    st.session_state[f"unit_{qualification}"] = unit
+    st.session_state[f"qtype_{qualification}_{unit}"] = qtype
+    st.session_state[search_key] = ""
+
+
+_search_key = f"topic_search_{qualification}"
+_query = st.text_input("Search for a topic", key=_search_key, placeholder="e.g. ratio, percentages, sine rule…")
+_words = _query.lower().split()
+if _words:
+    _matches = [(u, t) for u, types in topic_registry.items() for t in types
+                if all(w in f"{u} {t}".lower() for w in _words)]
+    if not _matches:
+        st.caption("No topics match that search.")
+    for _i, (_u, _t) in enumerate(_matches[:10]):
+        st.button(f"{_t}  ·  {_u}", key=f"search_hit_{qualification}_{_i}", use_container_width=True,
+                  on_click=_jump_to_topic, args=(_u, _t, _search_key))
+    if len(_matches) > 10:
+        st.caption(f"Showing 10 of {len(_matches)} matches — type more to narrow it down.")
+
 topic = st.selectbox("Choose Unit", list(topic_registry.keys()), key=f"unit_{qualification}")
 
 if st.session_state.get("last_topic") != topic:
