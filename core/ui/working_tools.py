@@ -1,5 +1,5 @@
-"""Buttons that open a multiplication (lattice) or division (bus stop) scaffold beside any question
-that needs one. The pupil types in the numbers themselves, so opening it gives nothing away.
+"""Buttons that open a multiplication (lattice) or division (bus stop) scaffold beside any
+NON-CALCULATOR question that needs one (see `metadata["non_calculator"]`, set by the question factory). The pupil types in the numbers themselves, so opening it gives nothing away.
 
 Both tools are Luke's standalone scaffolds (`Resources/Maths/scaffolds/maths_scaffolds.html`), copied
 to `assets/maths_scaffolds.html` without the web fonts. One change was made to the copy: the bus stop
@@ -84,7 +84,9 @@ def _texts(question):
 
 
 def operations(question):
-    """Which of "multiply" / "divide" this question involves, in that order."""
+    """Which of "multiply" / "divide" this question involves, in that order; none if a calculator is allowed."""
+    if not question.metadata.get("non_calculator"):
+        return []
     text = "\n".join(_texts(question))
     own = question.metadata.get("diagram")
     return [op for op, signs in _SIGNS.items() if signs.search(text) and own != _OWN_WIDGET[op]]

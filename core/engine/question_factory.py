@@ -1,4 +1,5 @@
 import random
+import re
 
 from topics.numeracy.fractions import (
     generate_fraction_question,
@@ -1167,15 +1168,26 @@ def calc_mode_available(topic, question_type, level=None, qualification="Nationa
     return func in _CALC_MODE_SAFE if func else False
 
 
+def _mark_non_calculator(question, func, topic, question_type, level, qualification, calc_mode):
+    """Sets metadata["non_calculator"], which decides where the × and ÷ scaffold buttons appear."""
+    if qualification == "Higher":      # no non-calculator work at Higher
+        return question
+    text = " ".join([question.question_text, *(p.question_text for p in question.parts)])
+    question.metadata["non_calculator"] = bool(
+        func in _ALWAYS_CALC_SAFE or (calc_mode and func in _CALC_MODE_AWARE)
+        or topic == "Core Skills" or question_type == "Division"
+        or "non-calculator" in (func.__doc__ or "").lower() or re.search(r"(π|\\pi)\W{0,6}(as )?3\.14", text))
+    return question
+
+
 def generate_question(topic, question_type, level=None, qualification="National 5", calc_mode=False):
-    if level:
-        levels = get_levels(topic, question_type, qualification)
-        if level in levels:
-            return _invoke(levels[level], calc_mode)
-    weighted = _weighted_level_generator(topic, question_type, qualification)
-    if weighted:
-        return _invoke(weighted, calc_mode)
-    return _invoke(QUAL_REGISTRY[qualification][topic][question_type], calc_mode)
+    func = get_levels(topic, question_type, qualification).get(level) if level else None
+    if func is None:
+        level = None
+        func = (_weighted_level_generator(topic, question_type, qualification)
+                or QUAL_REGISTRY[qualification][topic][question_type])
+    return _mark_non_calculator(_invoke(func, calc_mode), func, topic, question_type, level,
+                                qualification, calc_mode)
 
 
 def generate_test_question(topic, question_type, qualification="National 5", calc_mode=False):
