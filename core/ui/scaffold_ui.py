@@ -91,7 +91,11 @@ def render_scaffold(question, suffix=""):
             else:
                 col1, col2 = st.columns([3, 1])
                 with col1:
-                    user_val = st.text_input("Answer:", key=inp_key, label_visibility="visible")
+                    if step.get("options"):
+                        user_val = st.selectbox("Answer:", step["options"], index=None,
+                                                placeholder="Choose…", key=inp_key) or ""
+                    else:
+                        user_val = st.text_input("Answer:", key=inp_key, label_visibility="visible")
                 with col2:
                     st.write("")
                     st.write("")

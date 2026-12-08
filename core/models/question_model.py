@@ -24,7 +24,7 @@ class Question:
 
 
 def make_part(label, question_text, correct_answer, scaffold_steps=None, worked_solution=None,
-              options=None, explain=False, distractors=None):
+              options=None, explain=False, distractors=None, frame=None):
     """One part of a multipart question. `label` is shown as "Part <label>" — e.g. "(a)",
     "(b)(i)". `options` renders a radio choice instead of a text box. `explain=True` marks an
     unmarked written-answer part (e.g. "Explain your answer"): practice mode shows a reveal
@@ -32,6 +32,9 @@ def make_part(label, question_text, correct_answer, scaffold_steps=None, worked_
     metadata = {"label": label}
     if options:
         metadata["options"] = list(options)
+    if frame:
+        # a sentence with blanks: literal strings, and a list of choices for each blank
+        metadata["frame"] = list(frame)
     if explain:
         metadata["type"] = "explain"
     return Question(

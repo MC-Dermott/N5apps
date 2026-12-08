@@ -144,6 +144,32 @@ def _data(n):
     return [base + random.randint(-9, 20) for _ in range(n)]
 
 
+_COMPARE_WORDS = ["bigger", "more spread out"]
+
+
+def _frame(opener, names, middle, ending="."):
+    """The comparison sentence with blanks: <opener><name> <middle><word> than <name><ending>."""
+    return [opener, list(names), middle, _COMPARE_WORDS, " than for " if ending == "." else " than ",
+            list(names), ending]
+
+
+def _average_steps(measure, names, higher):
+    return [{"prompt": "Which number tells you about the **average**?", "answer": f"the {measure}",
+             "options": [f"the {measure}", "the standard deviation" if measure == "mean" else "the interquartile range"]},
+            {"prompt": f"Whose {measure} is **bigger**?", "answer": higher, "options": list(names)},
+            {"prompt": "Which words must start a comparison of averages?", "answer": "On average,",
+             "options": ["The data,", "On average,", f"The {measure},"]}]
+
+
+def _spread_steps(measure, names, wider):
+    other = "mean" if measure == "standard deviation" else "median"
+    return [{"prompt": "Which number tells you how **spread out** the values are?", "answer": f"the {measure}",
+             "options": [f"the {other}", f"the {measure}"]},
+            {"prompt": f"Whose {measure} is **bigger**?", "answer": wider, "options": list(names)},
+            {"prompt": f"A bigger {measure} means the values are …", "answer": "more spread out",
+             "options": ["bigger on average", "more spread out", "more consistent"]}]
+
+
 def generate_comparing_l1(calc_mode=False):
     """Median and quartiles (non-calculator)."""
     what, unit = random.choice(_LISTS)
@@ -183,11 +209,6 @@ def generate_comparing_l2(calc_mode=False):
         other += 2
     big, small = (names[0], names[1]) if iqr > other else (names[1], names[0])
     right = f"{big}'s {unit} are more spread out than {small}'s {unit}."
-    options = [right,
-               f"On average, {big}'s {unit} are more spread out than {small}'s {unit}.",
-               f"The interquartile range of {big} is more spread out than {small}'s.",
-               f"{small}'s {unit} are more spread out than {big}'s {unit}."]
-    random.shuffle(options)
     parts = [
         make_part("(a)", f"Calculate the interquartile range for {names[0]}'s data.", iqr,
                   scaffold_steps=[{"prompt": "Q1", "answer": q1}, {"prompt": "Q3", "answer": q3}],
@@ -195,16 +216,16 @@ def generate_comparing_l2(calc_mode=False):
                   distractors=distractors(iqr, [(iqr / 2, "that's the semi-interquartile range — don't halve "
                                                           "it (2019 course report; 2024 and 2025 marking "
                                                           "instructions).")])),
-        make_part("(b)", f"{names[1]}'s {unit} have an interquartile range of {other}. Which comment about the spread is valid?",
-                  right, options=options,
+        make_part("(b)", f"{names[1]}'s {unit} have an interquartile range of {other}. Compare the spread.",
+                  right, frame=_frame("", names, f"'s {unit} are ", f"'s {unit}."),
+                  scaffold_steps=_spread_steps("interquartile range", names, big),
                   worked_solution=[f"{_fmt(iqr)} vs {other}: the larger IQR is more spread out.", right],
-                  distractors=[{"value": o, "mistake": m} for o, m in [
-                      (options[options.index(f"On average, {big}'s {unit} are more spread out than {small}'s {unit}.")],
-                       "'on average' is for the mean or median, not for the spread (course reports "
-                       "2022–2025)."),
-                      (options[options.index(f"The interquartile range of {big} is more spread out than {small}'s.")],
-                       "the comment must be about the " + unit + ", not the IQR (marking instructions)."),
-                  ]]),
+                  distractors=[
+                      {"value": f"{big}'s {unit} are bigger than {small}'s {unit}.",
+                       "mistake": "the interquartile range tells you about spread, so say 'more spread out'."},
+                      {"value": f"{small}'s {unit} are more spread out than {big}'s {unit}.",
+                       "mistake": "the bigger interquartile range is the more spread out set."},
+                  ]),
     ]
     return Question(question_text=f"{names[0]} recorded {what}:\n\n**{', '.join(map(str, xs))}**",
                     correct_answer=iqr, topic=TOPIC, question_type=QTYPE, parts=parts,
@@ -264,33 +285,27 @@ def generate_comparing_l4(calc_mode=False):
     cons = a if sa > sb else b          # the data set that is MORE spread out
     other = b if cons == a else a
     mean_right = f"On average, the {what} for {hi} are bigger than for {lo}."
-    mean_opts = [mean_right, f"On average, the {what} for {lo} are bigger than for {hi}.",
-                 f"The mean for {hi} was higher.", f"On average, the {what} for {hi} are more spread out."]
     sd_right = f"The {what} for {cons} are more spread out than for {other}."
-    sd_opts = [sd_right, f"On average, the {what} for {cons} are more spread out than for {other}.",
-               f"The standard deviation for {cons} is more spread out.", f"The data for {cons} is more spread out."]
-    random.shuffle(mean_opts); random.shuffle(sd_opts)
     unit = f" {u}" if u else ""
     parts = [
-        make_part("(a)", "Which is a valid comment about the mean?", mean_right, options=mean_opts,
+        make_part("(a)", "Compare the means.", mean_right,
+                  frame=_frame(f"On average, the {what} for ", [a, b], " are "),
+                  scaffold_steps=_average_steps("mean", [a, b], hi),
                   worked_solution=[mean_right],
-                  distractors=[{"value": f"The mean for {hi} was higher.", "mistake": "say what the mean is "
-                                "telling you, in context — 'the mean was higher' isn't accepted (2024 marking "
-                                "instructions)."},
-                               {"value": f"On average, the {what} for {hi} are more spread out.",
+                  distractors=[{"value": f"On average, the {what} for {hi} are more spread out than for {lo}.",
                                 "mistake": "'more spread out' is about the spread, not the average (course reports "
-                                           "2018–2026)."}]),
-        make_part("(b)", "Which is a valid comment about the standard deviation?", sd_right, options=sd_opts,
-                  worked_solution=[sd_right],
-                  distractors=[{"value": f"On average, the {what} for {cons} are more spread out than for {other}.",
-                                "mistake": "'on average' is for the mean, not the spread (course reports "
                                            "2018–2026)."},
-                               {"value": f"The standard deviation for {cons} is more spread out.",
-                                "mistake": "the comment must be about the " + what + ", not the standard "
-                                           "deviation (2024 marking instructions)."},
-                               {"value": f"The data for {cons} is more spread out.",
-                                "mistake": "say what the data is — 'the data' isn't in context (2019 and 2025 "
-                                           "course reports)."}]),
+                               {"value": f"On average, the {what} for {lo} are bigger than for {hi}.",
+                                "mistake": "check which mean is the bigger number."}]),
+        make_part("(b)", "Compare the standard deviations.", sd_right,
+                  frame=_frame(f"The {what} for ", [a, b], " are "),
+                  scaffold_steps=_spread_steps("standard deviation", [a, b], cons),
+                  worked_solution=[sd_right],
+                  distractors=[{"value": f"The {what} for {cons} are bigger than for {other}.",
+                                "mistake": "the standard deviation tells you about spread, not size, so say "
+                                           "'more spread out'."},
+                               {"value": f"The {what} for {other} are more spread out than for {cons}.",
+                                "mistake": "the bigger standard deviation is the more spread out set."}]),
     ]
     text = (f"{b[0].upper() + b[1:]}: mean {mb}{unit}, standard deviation {sb}{unit}.\n\n"
             f"{a[0].upper() + a[1:]}: mean {ma}{unit}, standard deviation {sa}{unit}.")
@@ -503,7 +518,7 @@ NOTES_BOX_COMPARE = """
 **Comparing boxplots** — make one comment about the **average** (median) and one about the **spread** (IQR), in context.
 
 **Example:** Walking times: Calum has median 14 minutes and IQR 8; Iona has median 11 minutes and IQR 4.
-- *On average, Calum's walking times are longer than Iona's.*
+- *On average, Calum's walking times are bigger than Iona's.*
 - *Calum's walking times are more spread out than Iona's.*
 
 ⚠ Don't use "on average" about the spread, and don't write about "the median" or "the box" — write about the data in context.
@@ -532,15 +547,8 @@ def generate_comparing_l9(calc_mode=False):
             break
     hi, lo_ = (a, b) if ma > mb else (b, a)
     wide, narrow = (a, b) if ia > ib else (b, a)
-    mean_right = f"On average, the {what} for {hi} are {up} than for {lo_}."
-    mean_opts = [mean_right, f"On average, the {what} for {lo_} are {up} than for {hi}.",
-                 f"The median for {hi} is {up}.", f"On average, the {what} for {hi} are more spread out."]
+    mean_right = f"On average, the {what} for {hi} are bigger than for {lo_}."
     sd_right = f"The {what} for {wide} are more spread out than for {narrow}."
-    sd_opts = [sd_right, f"The {what} for {narrow} are more spread out than for {wide}.",
-               f"On average, the {what} for {wide} are more spread out than for {narrow}.",
-               f"The box for {wide} is more spread out."]
-    random.shuffle(mean_opts)
-    random.shuffle(sd_opts)
     parts = [
         make_part("(a)", f"Write down the median for {a}.", ma, worked_solution=[f"Line inside the box: {ma}"]),
         make_part("(b)", f"Calculate the interquartile range for {b}.", ib,
@@ -549,10 +557,12 @@ def generate_comparing_l9(calc_mode=False):
                   worked_solution=[f"{plots[1][3]} − {plots[1][1]} = {ib}"],
                   distractors=distractors(ib, [(plots[1][4] - plots[1][0], "that's the range (whisker to whisker) — "
                                                                            "the IQR is the width of the box.")])),
-        make_part("(c)", "Which is a valid comment about the averages?", mean_right, options=mean_opts,
-                  worked_solution=[mean_right]),
-        make_part("(d)", "Which is a valid comment about the spread?", sd_right, options=sd_opts,
-                  worked_solution=[sd_right]),
+        make_part("(c)", "Compare the averages.", mean_right,
+                  frame=_frame(f"On average, the {what} for ", [a, b], " are "),
+                  scaffold_steps=_average_steps("median", [a, b], hi), worked_solution=[mean_right]),
+        make_part("(d)", "Compare the spread.", sd_right,
+                  frame=_frame(f"The {what} for ", [a, b], " are "),
+                  scaffold_steps=_spread_steps("interquartile range", [a, b], wide), worked_solution=[sd_right]),
     ]
     q = Question(question_text=f"The boxplots show the {what} for {a} and {b}.", correct_answer=ma, topic=TOPIC,
                  question_type=QTYPE, parts=parts, worked_solution=multipart_worked_solution(parts),

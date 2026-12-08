@@ -1,4 +1,5 @@
 import io
+import itertools
 import re
 
 import streamlit as st
@@ -88,7 +89,23 @@ def render_question(question, suffix="default"):
     return render_answer_input(question, suffix)
 
 
+def _render_frame_input(frame, key):
+    """A sentence with blanks. Returns the finished sentence, or "" until every blank is chosen."""
+    picks, blank = [], 0
+    for i, segment in enumerate(frame):
+        if isinstance(segment, list):
+            blank += 1
+            picks.append(st.selectbox(f"Blank {blank}", segment, index=None, placeholder="Choose…",
+                                      key=f"{key}_{i}"))
+        else:
+            picks.append(segment)
+    st.markdown("**Your sentence:** " + "".join(p if p is not None else " ______ " for p in picks))
+    return "" if any(p is None for p in picks) else "".join(picks)
+
+
 def render_answer_input(question, suffix="default"):
+    if question.metadata.get("frame"):
+        return _render_frame_input(question.metadata["frame"], f"ans_{question.qid}_{suffix}")
     if question.metadata.get("options"):
         return st.radio("Your answer", question.metadata["options"], index=None,
                         key=f"ans_{question.qid}_{suffix}") or ""
@@ -108,6 +125,16 @@ def prefill_answer_input(question, suffix, answer):
         return False
     if answer in (None, ""):
         return True
+    frame = question.metadata.get("frame")
+    if frame:
+        blanks = [i for i, segment in enumerate(frame) if isinstance(segment, list)]
+        for choice in itertools.product(*(frame[i] for i in blanks)):
+            filled = dict(zip(blanks, choice))
+            if "".join(filled.get(i, segment) for i, segment in enumerate(frame)) == answer:
+                for i, value in filled.items():
+                    st.session_state.setdefault(f"ans_{question.qid}_{suffix}_{i}", value)
+                return True
+        return False
     if question.metadata.get("answer_type") == "duration":
         h_key, m_key = f"dur_h_{question.qid}_{suffix}", f"dur_m_{question.qid}_{suffix}"
         if h_key not in st.session_state:
