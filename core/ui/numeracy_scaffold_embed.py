@@ -42,15 +42,6 @@ def _set_value(elem_id, value):
     return f"document.getElementById('{elem_id}').value = {_json(str(value))};\n"
 
 
-def render_decimal_column_widget(a, b, op):
-    """a, b: the numbers as formatted in the question (strings, e.g. '27.58'); op: '+' or '-'."""
-    setup = (_click_matching("dcc-modePills", "mode", "custom")
-             + _set_value("dcc-aInput", a) + _set_value("dcc-bInput", b)
-             + _click_matching("dcc-opPills", "op", op)
-             + "document.getElementById('dcc-startBtn').click();")
-    _embed("dcc-app", setup, 760)
-
-
 def render_decimal_mul_div_widget(value, operation, kind, n):
     """operation: 'multiply'/'divide'; kind: 'single_digit' (ignore-the-point method) or
     'shift' (point moves for x/÷ 10/100/1000); n: the digit, or the power of ten."""

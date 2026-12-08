@@ -8,7 +8,6 @@ from core.ui.rounding_number_line_widget import render_rounding_number_line_widg
 from core.ui.fraction_simplifier_widget import render_fraction_simplifier_widget
 from core.ui.time_bar_widget import render_time_bar_widget
 from core.ui.numeracy_scaffold_embed import (
-    render_decimal_column_widget,
     render_decimal_mul_div_widget,
     render_scale_stepper_widget,
 )
@@ -141,7 +140,10 @@ def render_simulation(question):
             render_time_bar_widget(**question.metadata["diagram_params"])
     elif question.metadata.get("diagram") == "decimal_column":
         with st.expander("🎮 Interactive Scaffold"):
-            render_decimal_column_widget(**question.metadata["diagram_params"])
+            params = question.metadata["diagram_params"]
+            a, b = str(params["a"]), str(params["b"])
+            dp = max(len(n.partition(".")[2]) for n in (a, b))
+            render_column_calculation_widget(float(a), float(b), params["op"], dp=dp)
     elif question.metadata.get("diagram") == "decimal_mul_div":
         with st.expander("🎮 Interactive Scaffold"):
             render_decimal_mul_div_widget(**question.metadata["diagram_params"])

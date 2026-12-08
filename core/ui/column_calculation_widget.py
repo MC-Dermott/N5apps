@@ -1,10 +1,12 @@
-"""Interactive step-by-step column addition/subtraction widget ("chimney sum") — carrying for
-addition, borrowing for subtraction, column by column, right to left.
+"""Interactive step-by-step column addition/subtraction widget ("chimney sum") — the pupil first
+types the two numbers into empty columns themselves (lining up place value), then works column by
+column, right to left, carrying for addition and borrowing for subtraction, typing each answer digit
+into its own column.
 
 Adapted from the `runChimneySum()` helper in
 `/Users/luke/Library/CloudStorage/OneDrive-GlowScotland/Resources/Maths/scaffolds/numeracy_scaffolds.html`
 (the "Decimal column calculator" tool) — trimmed to drop that page's own setup panel and
-"type your own numbers" mode, since here the two numbers always come from the question that's
+choose-your-own-numbers panel, since here the two numbers always come from the question that's
 already been generated, following the same pattern as bus_stop_division_widget.py.
 
 Usage:
@@ -48,9 +50,10 @@ def _build_html(a, b, op, dp, height):
       #colc-root .carryInputBox{{ width:24px; font-family:'Courier New', monospace; font-size:14px; font-weight:700; text-align:center; padding:1px 0; border:1.5px solid var(--line); border-radius:5px; background:#fff; color: var(--ink); outline:none; }}
       #colc-root .carryInputBox:focus{{ border-color: var(--mark-deep); }}
       #colc-root .quotHint{{ font-size: 12.5px; color: var(--ink-soft); margin: -6px 0 12px; }}
+      #colc-root .cellInput{{ width:32px; height:30px; font-family:'Courier New', monospace; font-size:22px; font-weight:700; text-align:center; padding:0; border:1.5px solid var(--line); border-radius:6px; background:#fff; color: var(--ink); outline:none; }}
+      #colc-root .cellInput:focus{{ border-color: var(--mark-deep); background:#fdf6e3; }}
+      #colc-root .cellInput.wrong{{ border-color: var(--bad); background: var(--bad-tint); }}
       #colc-root .checkRow{{ display:flex; align-items:center; gap: 12px; margin-bottom: 6px; flex-wrap:wrap; }}
-      #colc-root .blankInput{{ font-family:'Courier New', monospace; font-size: 19px; font-weight:600; width: 60px; text-align:center; padding: 7px 8px; border: 1.5px solid var(--line); border-radius:7px; background: #fff; color: var(--ink); outline: none; }}
-      #colc-root .blankInput:focus{{ border-color: var(--mark-deep); }}
       #colc-root .checkFeedback{{ font-size: 13.5px; font-weight:600; margin: 2px 0 14px; min-height: 18px; }}
       #colc-root .checkFeedback.good{{ color: var(--good); }}
       #colc-root .checkFeedback.bad{{ color: var(--bad); }}
@@ -68,7 +71,6 @@ def _build_html(a, b, op, dp, height):
       <div id="colc-gridHost"></div>
       <div class="quotHint" id="colc-quotHint"></div>
       <div class="checkRow" id="colc-checkRow">
-        <input id="colc-answerInput" class="blankInput" type="text" inputmode="numeric">
         <button class="btn" id="colc-checkBtn">Check</button>
       </div>
       <div class="checkFeedback" id="colc-checkFeedback"></div>
@@ -132,10 +134,15 @@ def _build_html(a, b, op, dp, height):
       var overflow = (op === '+') ? carry : 0;
 
       var pos = 0;
+      var settingUp = true;   // the pupil types both numbers into the columns before solving
+      // leading columns a shorter number doesn't reach may be left empty (or hold a 0)
+      var aLead = intLen - (op === '-' && A < B ? b : a).ip.length;
+      var bLead = intLen - (op === '-' && A < B ? a : b).ip.length;
+      var digitCols = columns.map(function(c, i){{ return i; }}).filter(function(i){{ return columns[i].type === 'digit'; }});
       var carryConfirmed = columns.map(function(){{ return false; }});
       var finalCarryDigit = 0, finalCarryConfirmed = false;
 
-      function activeIdx(){{ return pos < order.length ? order[pos] : null; }}
+      function activeIdx(){{ return (!settingUp && pos < order.length) ? order[pos] : null; }}
       function isSolved(idx){{ return order.indexOf(idx) !== -1 && order.indexOf(idx) < pos; }}
       function placeName(idx){{
         var pIdx = -1;
@@ -147,6 +154,15 @@ def _build_html(a, b, op, dp, height):
         }}
         var decPos = idx - pIdx;
         return ['tenths', 'hundredths', 'thousandths'][decPos - 1] || decPos + '-decimal place';
+      }}
+
+      function mkCellInput(wrapCls, id){{
+        var wrap = el('div', wrapCls);
+        var inp = document.createElement('input');
+        inp.type = 'text'; inp.inputMode = 'numeric'; inp.autocomplete = 'off';
+        inp.className = 'cellInput'; inp.id = id;
+        wrap.appendChild(inp);
+        return wrap;
       }}
 
       function mkCarryInput(wrapCls, id){{
@@ -197,16 +213,47 @@ def _build_html(a, b, op, dp, height):
             ansRow.appendChild(el('div', 'subAnswerCell pointCol', '.'));
             return;
           }}
+          if (settingUp){{
+            carryRow.appendChild(el('div', 'carryCell'));
+            var topCell = mkCellInput('subDigitCell', 'colc-top' + idx);
+            var bottomCell = mkCellInput('subDigitCell', 'colc-bottom' + idx);
+            topCell.firstChild.setAttribute('aria-label', 'Top number, ' + placeName(idx));
+            bottomCell.firstChild.setAttribute('aria-label', 'Bottom number, ' + placeName(idx));
+            topRow.appendChild(topCell); bottomRow.appendChild(bottomCell);
+            ansRow.appendChild(el('div', 'subAnswerCell placeholder', ''));
+            return;
+          }}
           var known = isSolved(idx) || idx === act;
           carryRow.appendChild(carryCellFor(idx, known, act));
           topRow.appendChild(el('div', 'subDigitCell', String(col.top)));
           bottomRow.appendChild(el('div', 'subDigitCell', String(col.bottom)));
           if (isSolved(idx)) ansRow.appendChild(el('div', 'subAnswerCell', String(col.ansDigit)));
-          else if (idx === act) ansRow.appendChild(el('div', 'subAnswerCell placeholder active', '?'));
+          else if (idx === act){{
+            var ansCell = mkCellInput('subAnswerCell', 'colc-answerInput');
+            ansCell.firstChild.setAttribute('aria-label', 'Answer, ' + placeName(idx));
+            ansRow.appendChild(ansCell);
+          }}
           else ansRow.appendChild(el('div', 'subAnswerCell placeholder', ''));
         }});
 
         gridHost.appendChild(carryRow); gridHost.appendChild(topRow); gridHost.appendChild(bottomRow); gridHost.appendChild(ansRow);
+
+        var setupInputs = Array.prototype.slice.call(gridHost.querySelectorAll('[id^="colc-top"]'))
+          .concat(Array.prototype.slice.call(gridHost.querySelectorAll('[id^="colc-bottom"]')));
+        setupInputs.forEach(function(inp, n){{
+          inp.addEventListener('input', function(){{
+            inp.value = inp.value.replace(/[^0-9]/g, '').slice(-1);
+            inp.classList.remove('wrong');
+            if (inp.value !== '' && setupInputs[n + 1]) setupInputs[n + 1].focus();
+          }});
+          inp.addEventListener('keydown', function(e){{ if (e.key === 'Enter') doCheck(); }});
+        }});
+
+        var answerCell = document.getElementById('colc-answerInput');
+        if (answerCell){{
+          answerCell.addEventListener('input', function(){{ answerCell.value = answerCell.value.replace(/[^0-9]/g, '').slice(0, 2); }});
+          answerCell.addEventListener('keydown', function(e){{ if (e.key === 'Enter'){{ e.preventDefault(); doCheck(); }} }});
+        }}
 
         if (addMode && act !== null){{
           gridHost.querySelectorAll('.carryInputBox').forEach(function(inp){{
@@ -230,11 +277,20 @@ def _build_html(a, b, op, dp, height):
             fb = document.getElementById('colc-checkFeedback'), stageLbl = document.getElementById('colc-stageLabel');
         finishHost.innerHTML = ''; fb.textContent = ''; fb.className = 'checkFeedback';
         var answerInput = document.getElementById('colc-answerInput');
-        answerInput.value = ''; answerInput.disabled = false;
-        document.getElementById('colc-checkBtn').disabled = false;
+        var checkBtn = document.getElementById('colc-checkBtn');
+        checkBtn.disabled = false;
+        checkBtn.textContent = settingUp ? 'Check my set-up' : 'Check';
+
+        if (settingUp){{
+          stageLbl.textContent = 'Step 1 of ' + (order.length + 2);
+          promptEl.textContent = 'Set up ' + aStr + ' ' + (op === '+' ? '+' : '\u2212') + ' ' + bStr + ': type each digit into its own column.';
+          hintEl.textContent = DP > 0 ? 'Line up the decimal points.' : 'Line the numbers up so that units are under units.';
+          checkRow.style.display = 'flex';
+          return;
+        }}
 
         if (act !== null){{
-          stageLbl.textContent = 'Step ' + (pos + 1) + ' of ' + (order.length + 1);
+          stageLbl.textContent = 'Step ' + (pos + 2) + ' of ' + (order.length + 2);
           var col = columns[act];
           var extra = '';
           if (op === '+' && col.carryIn) extra = ', plus the ' + col.carryIn + ' carried in';
@@ -243,23 +299,66 @@ def _build_html(a, b, op, dp, height):
           checkRow.style.display = 'flex';
           if (op === '+'){{
             hintEl.textContent = (order.indexOf(act) === order.length - 1)
-              ? 'Type your answer below the line. If it carries, write that digit in the box on the far left too \u2014 then check them together.'
-              : 'Type your answer below the line. If this column totals 10 or more, write the carried ten in the small box above the next column too \u2014 then check them together.';
-          }} else {{ hintEl.textContent = ''; }}
-          setTimeout(function(){{ answerInput.focus(); }}, 30);
+              ? 'Type your answer in the column, below the line. If it carries, write that digit in the box on the far left too \u2014 then check them together.'
+              : 'Type your answer in the column, below the line. If this column totals 10 or more, write the carried ten in the small box above the next column too \u2014 then check them together.';
+          }} else {{ hintEl.textContent = 'Type your answer in the column, below the line.'; }}
+          setTimeout(function(){{ answerInput.focus({{ preventScroll: true }}); }}, 30);
         }} else {{
           checkRow.style.display = 'none';
           hintEl.textContent = '';
           stageLbl.textContent = 'Finished';
-          var aTop = columns.map(function(c){{ return c.type === 'point' ? '.' : c.top; }}).join('');
-          var bBottom = columns.map(function(c){{ return c.type === 'point' ? '.' : c.bottom; }}).join('');
+          var aTop = columns.map(function(c){{ return c.type === 'point' ? '.' : c.top; }}).join('').replace(/^0+(?=\\d)/, '');
+          var bBottom = columns.map(function(c){{ return c.type === 'point' ? '.' : c.bottom; }}).join('').replace(/^0+(?=\\d)/, '');
           promptEl.textContent = 'Every column is solved.';
           finishHost.innerHTML = '<div class="finishBox"><div class="headline">' + (op === '+' ? 'Added!' : 'Subtracted!') + '</div>' +
             '<p>' + aTop + ' ' + op + ' ' + bBottom + ' = <span class="ans">' + finalAnswerStr() + '</span></p></div>';
         }}
       }}
 
+      function checkSetUp(){{
+        var fb = document.getElementById('colc-checkFeedback');
+        function typed(row){{ return digitCols.map(function(i){{ return document.getElementById('colc-' + row + i).value; }}); }}
+        function wrongIn(values, key, lead){{
+          return digitCols.filter(function(i, n){{
+            if (values[n] === '' && n < lead) return false;
+            return values[n] !== String(columns[i][key]);
+          }});
+        }}
+        var top = typed('top'), bottom = typed('bottom');
+        var badTop = wrongIn(top, 'top', aLead), badBottom = wrongIn(bottom, 'bottom', bLead);
+        var swapped = !wrongIn(top, 'bottom', bLead).length && !wrongIn(bottom, 'top', aLead).length;
+
+        if (swapped && (badTop.length || badBottom.length)){{
+          if (op === '-'){{
+            fb.textContent = 'Those are the other way round. The number you are taking away goes on the bottom.';
+            fb.className = 'checkFeedback bad';
+            return;
+          }}
+          // adding works either way up, so keep the pupil's order
+          columns.forEach(function(c){{ if (c.type === 'digit'){{ var t = c.top; c.top = c.bottom; c.bottom = t; }} }});
+        }} else if (badTop.length || badBottom.length){{
+          digitCols.forEach(function(i){{
+            document.getElementById('colc-top' + i).classList.toggle('wrong', badTop.indexOf(i) !== -1);
+            document.getElementById('colc-bottom' + i).classList.toggle('wrong', badBottom.indexOf(i) !== -1);
+          }});
+          var gap = badTop.some(function(i){{ return document.getElementById('colc-top' + i).value === ''; }}) ||
+                    badBottom.some(function(i){{ return document.getElementById('colc-bottom' + i).value === ''; }});
+          fb.textContent = '\u2717 Check the red boxes. ' + (DP > 0
+            ? 'Keep the decimal points in line' + (gap ? ', and fill any gap after the point with a 0.' : '.')
+            : 'Put the last digit of each number in the units column (on the right).');
+          fb.className = 'checkFeedback bad';
+          return;
+        }}
+
+        fb.textContent = '\u2713 Set up correctly!'; fb.className = 'checkFeedback good';
+        settingUp = false;
+        document.getElementById('colc-checkBtn').disabled = true;
+        setTimeout(updateStage, 500);
+      }}
+
       function doCheck(){{
+        if (document.getElementById('colc-checkBtn').disabled) return;
+        if (settingUp){{ checkSetUp(); return; }}
         var act = activeIdx();
         if (act === null) return;
         var answerInput = document.getElementById('colc-answerInput');
@@ -310,19 +409,18 @@ def _build_html(a, b, op, dp, height):
       }}
 
       document.getElementById('colc-checkBtn').addEventListener('click', doCheck);
-      document.getElementById('colc-answerInput').addEventListener('keydown', function(e){{ if (e.key === 'Enter'){{ e.preventDefault(); doCheck(); }} }});
       updateStage();
     }})();
     </script>
     """
 
 
-def render_column_calculation_widget(a, b, op, dp=0, height=420):
+def render_column_calculation_widget(a, b, op, dp=0, height=440):
     """Render the interactive column addition/subtraction ("chimney sum") walkthrough for
     `a op b`, carrying (addition) or borrowing (subtraction) column by column, right to left.
 
     a, b: numbers. op: '+' or '-'. dp: decimal places to align both numbers to (0 for whole
-    numbers).
+    numbers). The pupil types both numbers into the columns before working the sum.
     """
     html_code = _build_html(a, b, op, dp, height)
     components.html(html_code, height=height, scrolling=True)
