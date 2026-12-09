@@ -196,6 +196,8 @@ from topics.finance_statistics.comparing_data import (
     generate_comparing_l7,
     generate_comparing_l8,
     generate_comparing_l9,
+    generate_comparing_l10,
+    generate_comparing_l11,
 )
 from topics.finance_statistics.commission import generate_commission_question
 from topics.finance_statistics.mortgages import (
@@ -691,6 +693,8 @@ _N5_LEVELS = {
             "Mean, Median, Mode and Range": generate_comparing_l7,
             "Constructing Boxplots": generate_comparing_l8,
             "Comparing Boxplots": generate_comparing_l9,
+            "Quartiles from Stem-and-Leaf Diagrams": generate_comparing_l10,
+            "Comparing Back-to-Back Stem-and-Leaf Diagrams": generate_comparing_l11,
         },
         "Statistical Graphs": {
             "Comparative Bar Charts": generate_statistical_graphs_l1,

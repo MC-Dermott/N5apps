@@ -571,7 +571,130 @@ def generate_comparing_l9(calc_mode=False):
     return q
 
 
+NOTES_STEM_QUARTILES = """
+**Median and quartiles from a stem and leaf diagram**
+
+The stem is the tens digit and the leaf is the units digit. The leaves are already in order, so
+**count the leaves** (not the stems).
+
+**Example (from the worksheet):** a diagram with 13 values (12, 15, 19, 22, 24, 27, 29, 31, 33, 36, 38, 42, 47).
+- The median is the 7th value = **29**.
+- Q1 = median of the first 6 values = (19 + 22) ÷ 2 = **20.5**; Q3 = median of the last 6 values = (36 + 38) ÷ 2 = **37**.
+- IQR = 37 − 20.5 = **16.5**.
+
+⚠ Always read the **key** (2 | 4 means 24). Don't count the stems as values.
+"""
+
+NOTES_STEM_COMPARE = """
+**Comparing two back-to-back stem and leaf diagrams**
+
+The stem is in the middle. Read the **left** side from the stem **outwards** (right to left) and the right side
+from the stem outwards (left to right). Find the median and the IQR of each, then make **one comment about the
+average** and **one about the spread**, in context.
+
+**Example:** median 21 and IQR 19 for ferry A; median 18 and IQR 10 for ferry B.
+- *On average, the minutes late for ferry A are bigger than for ferry B.*
+- *The minutes late for ferry A are more spread out than for ferry B.*
+
+⚠ Use "on average" only for the median. Don't say "the data" or "the IQR is more spread out".
+"""
+
+_SL_CONTEXTS = [("the number of visitors to a visitor centre each day", "visitors"),
+                ("the lengths of fish caught off Barra", "cm"),
+                ("the marks of pupils in a test", "marks"),
+                ("the ages of the members of a walking group", "years"),
+                ("the times taken to finish a puzzle", "minutes")]
+
+
+def _stem_rows(xs, lo_stem, hi_stem):
+    return [f"{s} | " + " ".join(str(v % 10) for v in sorted(xs) if v // 10 == s) for s in range(lo_stem, hi_stem + 1)]
+
+
+def generate_comparing_l10(calc_mode=False):
+    """Median, quartiles and IQR read from a stem and leaf diagram (counting leaves)."""
+    what, unit = random.choice(_SL_CONTEXTS)
+    while True:
+        n = random.choice([11, 12, 13, 14, 15])
+        xs = sorted(random.randint(10, 59) for _ in range(n))
+        if len({v // 10 for v in xs}) >= 4 and len(set(xs)) >= n - 2:
+            break
+    lo_s, hi_s = xs[0] // 10, xs[-1] // 10
+    q1, md, q3 = _quartiles(xs)
+    iqr = q3 - q1
+    block = "```\n" + "\n".join(_stem_rows(xs, lo_s, hi_s)) + f"\n\nKey: {lo_s} | {xs[0] % 10} means {xs[0]} {unit}\n```"
+    lower, upper = xs[:n // 2], xs[(n + 1) // 2:]
+    parts = [
+        make_part("(a)", "Find the median.", md,
+                  scaffold_steps=[{"prompt": "How many values (leaves) are there?", "answer": n}],
+                  worked_solution=[f"{n} values: the median is the {'middle value' if n % 2 else 'mean of the two middle values'}: {_fmt(md)}"],
+                  distractors=distractors(md, [(xs[len(xs) // 2] % 10, "give the whole value (stem and leaf), not just the leaf.")])),
+        make_part("(b)", "Find the lower quartile.", q1,
+                  worked_solution=[f"Lower half: {', '.join(map(str, lower))}", f"Q1 = {_fmt(q1)}"]),
+        make_part("(c)", "Find the upper quartile.", q3,
+                  worked_solution=[f"Upper half: {', '.join(map(str, upper))}", f"Q3 = {_fmt(q3)}"]),
+        make_part("(d)", "Calculate the interquartile range.", iqr,
+                  worked_solution=[f"IQR = {_fmt(q3)} − {_fmt(q1)} = {_fmt(iqr)}"],
+                  distractors=distractors(iqr, [(iqr / 2, "that's the semi-interquartile range — don't halve it."),
+                                                (xs[-1] - xs[0], "that's the range — the IQR is Q3 − Q1.")])),
+    ]
+    return Question(question_text=f"The stem and leaf diagram shows {what}.\n\n{block}", correct_answer=md, topic=TOPIC,
+                    question_type=QTYPE, parts=parts, worked_solution=multipart_worked_solution(parts),
+                    notes=NOTES_STEM_QUARTILES)
+
+
+_SL_PAIRS = [("Ferry A", "Ferry B", "minutes late", "later", "earlier"),
+             ("Class A", "Class B", "test marks", "higher", "lower"),
+             ("Shop A", "Shop B", "daily sales", "higher", "lower"),
+             ("Team X", "Team Y", "race times", "longer", "shorter")]
+
+
+def generate_comparing_l11(calc_mode=False):
+    """Back-to-back stem and leaf diagram: median and IQR of each set, then a comment on average and spread."""
+    a, b, what, up, down = random.choice(_SL_PAIRS)
+    while True:
+        n = random.choice([9, 11, 13])
+        xa = sorted(random.randint(2, 38) for _ in range(n))
+        xb = sorted(random.randint(2, 38) for _ in range(n))
+        q1a, ma, q3a = _quartiles(xa); q1b, mb, q3b = _quartiles(xb)
+        ia, ib = q3a - q1a, q3b - q1b
+        stems = {v // 10 for v in xa + xb}
+        if abs(ma - mb) >= 2 and abs(ia - ib) >= 3 and len(stems) >= 3:
+            break
+    lo_s, hi_s = min(v // 10 for v in xa + xb), max(v // 10 for v in xa + xb)
+    rows = []
+    for s_ in range(lo_s, hi_s + 1):
+        left = " ".join(str(v % 10) for v in reversed(xa) if v // 10 == s_)
+        right = " ".join(str(v % 10) for v in xb if v // 10 == s_)
+        rows.append(f"{left:>{n * 2}} | {s_} | {right}")
+    head = f"{a:>{n * 2}}   S   {b}"
+    key = f"S = stem.  Key: {a}: 1 | 2 means 21; {b}: 2 | 1 means 21"
+    block = "```\n" + head + "\n" + "\n".join(rows) + "\n\n" + key + "\n```"
+    hi_n, lo_n = (a, b) if ma > mb else (b, a)
+    wide, narrow = (a, b) if ia > ib else (b, a)
+    avg_right = f"On average, the {what} for {hi_n} are bigger than for {lo_n}."
+    spread_right = f"The {what} for {wide} are more spread out than for {narrow}."
+    parts = [
+        make_part("(a)", f"Find the median for {a}.", ma,
+                  scaffold_steps=[{"prompt": "How many values are there?", "answer": n}],
+                  worked_solution=[f"Read the left side outwards from the stem. Median = {_fmt(ma)}"]),
+        make_part("(b)", f"Calculate the interquartile range for {b}.", ib,
+                  scaffold_steps=[{"prompt": f"Q1 for {b}", "answer": q1b}, {"prompt": f"Q3 for {b}", "answer": q3b}],
+                  worked_solution=[f"{_fmt(q3b)} − {_fmt(q1b)} = {_fmt(ib)}"]),
+        make_part("(c)", "Compare the averages.", avg_right,
+                  frame=_frame(f"On average, the {what} for ", [a, b], " are "),
+                  scaffold_steps=_average_steps("median", [a, b], hi_n), worked_solution=[f"Medians: {a} {_fmt(ma)}, {b} {_fmt(mb)}", avg_right]),
+        make_part("(d)", "Compare the spread.", spread_right,
+                  frame=_frame(f"The {what} for ", [a, b], " are "),
+                  scaffold_steps=_spread_steps("interquartile range", [a, b], wide),
+                  worked_solution=[f"IQRs: {a} {_fmt(ia)}, {b} {_fmt(ib)}", spread_right]),
+    ]
+    return Question(question_text=f"The back-to-back stem and leaf diagram shows the {what} for {a} and {b}.\n\n{block}",
+                    correct_answer=ma, topic=TOPIC, question_type=QTYPE, parts=parts,
+                    worked_solution=multipart_worked_solution(parts), notes=NOTES_STEM_COMPARE)
+
+
 def generate_comparing_question(calc_mode=False):
     return random.choice([generate_comparing_l1, generate_comparing_l2, generate_comparing_l3,
                           generate_comparing_l4, generate_comparing_l5, generate_comparing_l6,
-                          generate_comparing_l7, generate_comparing_l8, generate_comparing_l9])(calc_mode=calc_mode)
+                          generate_comparing_l7, generate_comparing_l8, generate_comparing_l9,
+                          generate_comparing_l10, generate_comparing_l11])(calc_mode=calc_mode)
