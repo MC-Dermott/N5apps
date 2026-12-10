@@ -88,4 +88,6 @@ def generate_reading_scales_l2():
 
 
 def generate_reading_scales_question():
-    return random.choice([generate_reading_scales_l1, generate_reading_scales_l2])()
+    from topics.numeracy import reading_dual_scales as dual
+    return random.choice([generate_reading_scales_l1, generate_reading_scales_l2,
+                          dual.generate_reading_scales_l3, dual.generate_reading_scales_l4, dual.generate_reading_scales_l5])()

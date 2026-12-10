@@ -125,6 +125,11 @@ from topics.numeracy.reading_scales_skill import (
     generate_reading_scales_l1,
     generate_reading_scales_l2,
 )
+from topics.numeracy.reading_dual_scales import (
+    generate_reading_scales_l3,
+    generate_reading_scales_l4,
+    generate_reading_scales_l5,
+)
 from topics.numeracy.shapes_fractions_percentages import (
     generate_shapes_fp_question,
     generate_shapes_fp_l1,
@@ -658,6 +663,9 @@ _N5_LEVELS = {
         "Reading Scales": {
             "Value of One Small Gap": generate_reading_scales_l1,
             "Reading the Arrow": generate_reading_scales_l2,
+            "Gauge with Two Scales": generate_reading_scales_l3,
+            "Thermometer with Two Scales": generate_reading_scales_l4,
+            "Two Scales: Safe or Not?": generate_reading_scales_l5,
         },
     },
     "Finance and Statistics": {

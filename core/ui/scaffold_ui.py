@@ -11,7 +11,7 @@ from core.ui.numeracy_scaffold_embed import (
     render_decimal_mul_div_widget,
     render_scale_stepper_widget,
 )
-from core.models.answers import clock_answers_match
+from core.models.answers import clock_answers_match, tolerance_answers_match
 
 
 def _build_duration_str(h, m):
@@ -43,6 +43,9 @@ def _is_correct(user_input, expected):
     clock = clock_answers_match(user_input, expected)
     if clock is not None:
         return clock
+    tol = tolerance_answers_match(user_input, expected)
+    if tol is not None:
+        return tol
     student = _parse_numeric(str(user_input))
     exp = _parse_numeric(expected)
     if student is not None and exp is not None:

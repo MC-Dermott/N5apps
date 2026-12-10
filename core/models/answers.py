@@ -16,6 +16,28 @@ def clock_answers_match(user, expected):
     return digits.zfill(4) == expected.replace(":", "")
 
 
+class ToleranceAnswer(float):
+    """A correct answer that is read off a scale, so it is marked within a tolerance: any value from
+    `expected - tol` to `expected + tol` is right. It is still a float everywhere else (display, JSON, copying)."""
+    def __new__(cls, value, tol):
+        obj = super().__new__(cls, value)
+        obj.tol = float(tol)
+        return obj
+
+    def __getnewargs__(self):
+        return (float(self), self.tol)
+
+
+def tolerance_answers_match(user, expected):
+    """True/False for an answer marked within a tolerance (see ToleranceAnswer); None when `expected` has no
+    tolerance, so callers fall through to their own checks."""
+    tol = getattr(expected, "tol", None)
+    if tol is None:
+        return None
+    u = _number(user)
+    return u is not None and abs(u - float(expected)) <= tol + 1e-9
+
+
 def _number(s):
     s = str(s).strip().replace(",", "").replace("£", "").replace("%", "")
     try:

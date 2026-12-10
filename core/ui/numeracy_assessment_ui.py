@@ -5,7 +5,7 @@ from core.engine.session_manager import reset_numeracy_assessment
 from core.ui.solution_ui import render_solution, render_common_mistake, answer_display, correct_answer_display
 from core.ui.assessment_nav import render_current_question
 from core.db.tracker import save_test_result
-from core.models.answers import clock_answers_match
+from core.models.answers import clock_answers_match, tolerance_answers_match
 
 _NUM_QUESTIONS = 11
 
@@ -28,6 +28,9 @@ def _is_correct(user_input, expected):
     clock = clock_answers_match(user_input, expected)
     if clock is not None:
         return clock
+    tol = tolerance_answers_match(user_input, expected)
+    if tol is not None:
+        return tol
     try:
         student = float(str(user_input).replace(",", "").strip())
         exp = float(expected)

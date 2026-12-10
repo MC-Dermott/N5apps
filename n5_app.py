@@ -27,7 +27,7 @@ from core.ui.past_paper_ui import render_past_papers, reset_past_paper
 from core.data.past_papers import get_past_paper_units, get_past_paper_topics
 from core.db.assignments import outstanding_count
 from core.db.tracker import save_practice_attempt
-from core.models.answers import clock_answers_match
+from core.models.answers import clock_answers_match, tolerance_answers_match
 
 initialise_session()
 
@@ -50,6 +50,9 @@ def _answers_match(user, expected):
     clock = clock_answers_match(user, expected)
     if clock is not None:
         return clock
+    tol = tolerance_answers_match(user, expected)
+    if tol is not None:
+        return tol
     u = _parse_numeric(user)
     e = _parse_numeric(expected)
     if u is not None and e is not None:

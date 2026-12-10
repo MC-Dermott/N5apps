@@ -291,11 +291,16 @@ _L3_DEP_ML = [2, 3, 4, 5, 6, 8, 10]
 
 def _l3_conversion_scaling(calc_mode=False):
     ctx = random.choice(_L3_SCALING_CONTEXTS)
-    indep_ml = random.choice(_L3_INDEP_ML_CALC if calc_mode else _L3_INDEP_ML)
-    dep_ml = random.choice(_L3_DEP_ML)
-    target_litres = random.choice(_L3_TARGET_LITRES)
-    target_ml = target_litres * 1000
-    answer = round(dep_ml * target_ml / indep_ml, 2)
+    for _ in range(100):
+        indep_ml = random.choice(_L3_INDEP_ML_CALC if calc_mode else _L3_INDEP_ML)
+        dep_ml = random.choice(_L3_DEP_ML)
+        target_litres = random.choice(_L3_TARGET_LITRES)
+        target_ml = target_litres * 1000
+        raw = dep_ml * target_ml / indep_ml
+        # a non-calculator answer must come out exactly in 2 decimal places (not 1.875 shown as 1.88)
+        if not calc_mode or abs(raw * 100 - round(raw * 100)) < 1e-9:
+            break
+    answer = round(raw, 2)
     if answer == int(answer):
         answer = int(answer)
 

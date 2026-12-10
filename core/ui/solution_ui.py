@@ -40,7 +40,13 @@ def answer_display(question, answer):
                      for p, a in zip(scored_parts(question), answer or []))
 
 
+def _show_answer(a):
+    """An answer marked within a tolerance (read off a scale) is shown with the range that is accepted."""
+    tol = getattr(a, "tol", None)
+    return a if tol is None else f"{float(a):g} (any value from {float(a) - tol:g} to {float(a) + tol:g} is accepted)"
+
+
 def correct_answer_display(question):
     if not question.parts:
-        return question.correct_answer
-    return "; ".join(f"{p.metadata['label']} {p.correct_answer}" for p in scored_parts(question))
+        return _show_answer(question.correct_answer)
+    return "; ".join(f"{p.metadata['label']} {_show_answer(p.correct_answer)}" for p in scored_parts(question))
