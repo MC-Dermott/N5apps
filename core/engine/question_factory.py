@@ -331,6 +331,25 @@ from topics.geometry_measure.time_zones import (
     generate_time_zone_l2,
     generate_time_zone_l3,
 )
+from topics.numeracy.calculations_formulae import (
+    generate_calculations_question, generate_calculations_l1, generate_calculations_l2, generate_calculations_l3,
+    generate_calculations_l4, generate_calculations_l5,
+)
+from topics.finance_statistics.budgeting_costs import (
+    generate_budgeting_costs_question, generate_budgeting_costs_l1, generate_budgeting_costs_l2, generate_budgeting_costs_l3,
+    generate_budgeting_costs_l4, generate_budgeting_costs_l5, generate_budgeting_costs_l6,
+)
+from topics.geometry_measure.scale_bearings import (
+    generate_scale_bearings_question, generate_scale_bearings_l1, generate_scale_bearings_l2, generate_scale_bearings_l3,
+    generate_scale_bearings_l4, generate_scale_bearings_l5,
+)
+from topics.geometry_measure.task_diagrams import (
+    generate_task_diagrams_question, generate_task_diagrams_l1, generate_task_diagrams_l2, generate_task_diagrams_l3,
+    generate_task_diagrams_l4, generate_task_diagrams_l5,
+)
+from topics.geometry_measure.reading_tables import (
+    generate_reading_tables_question, generate_reading_tables_l1, generate_reading_tables_l2, generate_reading_tables_l3,
+)
 from topics.geometry_measure.tolerance import (
     generate_tolerance_question,
     generate_tolerance_l1,
@@ -406,6 +425,7 @@ _N5_TOPICS = {
         "Currency Exchange": generate_currency_question,
         "Pie Charts": generate_numeracy_pie_charts_question,
         "Division": generate_division_question,
+        "Calculations and Formulae": generate_calculations_question,
     },
     "Core Skills": {
         "Division": generate_division_question,
@@ -431,6 +451,7 @@ _N5_TOPICS = {
         "Comparing Data Sets": generate_comparing_question,
         "Probability and Expected Frequency": generate_probability_expected_question,
         "Statistical Graphs": generate_statistical_graphs_question,
+        "Budgeting, Saving and Costs": generate_budgeting_costs_question,
     },
     "Geometry and Measure": {
         "Pythagoras Theorem": generate_pythagoras_question,
@@ -442,6 +463,9 @@ _N5_TOPICS = {
         "Volume": generate_volume_question,
         "Time Zones": generate_time_zone_question,
         "Tolerance": generate_tolerance_question,
+        "Scale Drawings and Bearings": generate_scale_bearings_question,
+        "Task (Precedence) Diagrams": generate_task_diagrams_question,
+        "Reading Scales and Tables": generate_reading_tables_question,
     },
     "Rounding": {
         "Decimal Places": generate_rounding_decimal_places,
@@ -533,6 +557,13 @@ TOPIC_REGISTRY = _N5_TOPICS
 
 _N5_LEVELS = {
     "Numeracy": {
+        "Calculations and Formulae": {
+            "Order of Operations": generate_calculations_l1,
+            "Is the Answer Correct?": generate_calculations_l2,
+            "Using a Formula": generate_calculations_l3,
+            "Volume then Density": generate_calculations_l4,
+            "Lines and Gaps": generate_calculations_l5,
+        },
         "Fractions": {
             "Fraction of an Amount": generate_fraction_question,
             "Add Fractions": generate_fraction_addition,
@@ -669,6 +700,14 @@ _N5_LEVELS = {
         },
     },
     "Finance and Statistics": {
+        "Budgeting, Saving and Costs": {
+            "Total Cost of a Plan": generate_budgeting_costs_l1,
+            "Saving Up (Weeks Needed)": generate_budgeting_costs_l2,
+            "Cheapest Parts": generate_budgeting_costs_l3,
+            "Special Offers": generate_budgeting_costs_l4,
+            "Price for a Profit": generate_budgeting_costs_l5,
+            "Choosing a Package": generate_budgeting_costs_l6,
+        },
         "Hire Purchase": {
             "Standard Instalments": generate_hire_purchase_l1,
             "Different Final Instalment": generate_hire_purchase_l2,
@@ -712,6 +751,28 @@ _N5_LEVELS = {
         },
     },
     "Geometry and Measure": {
+        "Scale Drawings and Bearings": {
+            "Scales and Lengths": generate_scale_bearings_l1,
+            "Return Bearings": generate_scale_bearings_l2,
+            "Setting Up a Scale Drawing": generate_scale_bearings_l3,
+            "Reading a Scale Drawing": generate_scale_bearings_l4,
+            "Gradient from a Scale Drawing": generate_scale_bearings_l5,
+        },
+        "Task (Precedence) Diagrams": {
+            "Reading the Table": generate_task_diagrams_l1,
+            "Complete the Diagram": generate_task_diagrams_l2,
+            "Minimum Time": generate_task_diagrams_l3,
+            "Critical Route": generate_task_diagrams_l4,
+            "Times in Seconds": generate_task_diagrams_l5,
+        },
+        "Reading Scales and Tables": {
+            "Gauge with Two Scales": generate_reading_scales_l3,
+            "Thermometer with Two Scales": generate_reading_scales_l4,
+            "Two Scales: Safe or Not?": generate_reading_scales_l5,
+            "Reading a Price Table": generate_reading_tables_l1,
+            "Points from a Table": generate_reading_tables_l2,
+            "Costs from a Table": generate_reading_tables_l3,
+        },
         "Pythagoras Theorem": {
             "Finding the Hypotenuse": generate_pythagoras_l1,
             "Finding a Shorter Side": generate_pythagoras_l2,
@@ -1139,6 +1200,7 @@ _CALC_MODE_AWARE = {
 }
 
 _ALWAYS_CALC_SAFE = {
+    generate_calculations_l1, generate_calculations_l2, generate_calculations_l5,
     generate_ratio_simplify, generate_fraction_compare_fdp,
     generate_fraction_question, generate_fraction_question_n4, generate_numeracy_fractions_question,
     generate_fraction_exam_style, generate_fraction_exam_l1, generate_fraction_exam_l2, generate_fraction_exam_l3,
