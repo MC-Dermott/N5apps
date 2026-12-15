@@ -31,6 +31,9 @@ from core.models.answers import clock_answers_match, tolerance_answers_match
 
 initialise_session()
 
+from core.ui.pen_ui import render_pen
+render_pen()   # write-on-the-page pen, shared with the revision sites
+
 
 def _parse_numeric(s):
     s = str(s).strip().replace(",", "")
