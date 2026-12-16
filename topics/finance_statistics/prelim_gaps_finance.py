@@ -220,7 +220,7 @@ def generate_other_currency():
 # ── comparing tax systems ──────────────────────────────────────────────────────
 NOTES_TAXCOMPARE = """
 **Comparing tax systems.** Work out each system separately from the **taxable** income, band by band: each rate applies
-only to the part of the income inside its band. Then compare the totals, or the percentage of gross pay taken
+only to the part of the income inside its band. Take any pension contribution off the salary first. Then compare the totals, or the percentage of gross pay taken
 (total tax ÷ gross pay).
 """
 
@@ -250,16 +250,19 @@ def generate_compare_tax_systems():
     a = [(3000, 19), (15000, 20), (31000, 21), (None, 42)]
     b = [(35000, random.choice([22, 23, 24])), (None, 40)]
     gross = random.choice(range(24000, 60001, 2000))
-    ta, tb = gross - pa_a, gross - pa_b
+    pct = (3, 4, 5, 6)[gross // 2000 % 4]          # no extra random draw
+    pension = r2(gross * pct / 100)
+    ta, tb = r2(gross - pension - pa_a), r2(gross - pension - pa_b)
     xa, xb = r2(_tax(ta, a)), r2(_tax(tb, b))
-    ctx = (f"Two countries tax a salary of {gbp(gross)}.\n\n**Country A** has a tax-free allowance of {gbp(pa_a)}. Rates on taxable income:\n\n"
+    ctx = (f"Two countries tax a salary of {gbp(gross)}. In both, {pct}% of the salary is paid into a pension before "
+           f"tax.\n\n**Country A** has a tax-free allowance of {gbp(pa_a)}. Rates on taxable income:\n\n"
            + md_table(["Taxable income", "Rate"], _band_rows(a))
            + f"\n\n**Country B** has a tax-free allowance of {gbp(pa_b)}. Rates on taxable income:\n\n"
            + md_table(["Taxable income", "Rate"], _band_rows(b)))
     higher = "Country A" if xa > xb else "Country B"
     parts = [
-        part("(a)", "Find the yearly income tax in Country A.", xa, [f"Taxable = {gbp(ta)}; tax = **{gbp(xa)}**"], [step("Taxable income", ta)], marks=3),
-        part("(b)", "Find the yearly income tax in Country B.", xb, [f"Taxable = {gbp(tb)}; tax = **{gbp(xb)}**"], [step("Taxable income", tb)], marks=2),
+        part("(a)", "Find the yearly income tax in Country A.", xa, [f"Pension = {pct}% × {gbp(gross)} = {gbp(pension)}", f"Taxable = {gbp(gross)} − {gbp(pension)} − {gbp(pa_a)} = {gbp(ta)}; tax = **{gbp(xa)}**"], [step("Pension", pension), step("Taxable income", ta)], marks=3),
+        part("(b)", "Find the yearly income tax in Country B.", xb, [f"Taxable = {gbp(gross)} − {gbp(pension)} − {gbp(pa_b)} = {gbp(tb)}; tax = **{gbp(xb)}**"], [step("Taxable income", tb)], marks=2),
         part("(c)", "Which country takes more tax from this salary?", higher, [f"**{higher}** by {gbp(r2(abs(xa - xb)))}"], options=["Country A", "Country B"], marks=1),
         part("(d)", "In the higher-tax country, what percentage of the gross salary is taken in tax? (1 d.p.)",
              round(max(xa, xb) / gross * 100, 1), [f"{max(xa, xb)} ÷ {gross} × 100 = **{max(xa, xb) / gross * 100:.1f}%**"], marks=1),

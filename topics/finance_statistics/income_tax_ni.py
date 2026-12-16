@@ -46,6 +46,12 @@ way to lose marks.
 _NOTES_INCOME_TAX = """
 **Calculating Income Tax (Scottish bands, 2025/26):**
 
+**Take the pension off first.** Money you pay into your pension is not taxed.
+
+1. Work out the pension for the year.
+2. Taxable income = salary − pension.
+3. Use the tax bands on the taxable income, not on the salary.
+
 | Band | Taxable income | Rate |
 |---|---|---|
 | Personal Allowance | Up to £12,570 | 0% |
@@ -60,13 +66,15 @@ Keep subtracting each band's lower limit from its upper limit to find how much f
 band — the same pattern continues for as many bands as the salary reaches. Only the final,
 highest band uses the person's actual salary instead of the band's own upper limit.
 
-**Example:** Gross annual salary £48,000.
+**Example:** Gross annual salary £48,000. 5% is paid into a pension.
+- Pension: 5% of £48,000 = £2,400
+- Taxable income: £48,000 − £2,400 = £45,600
 - Personal Allowance: £12,570 taxed at 0% = £0
 - Starter rate: £15,397 − £12,570 = £2,827 taxed at 19% = £537.13
 - Basic rate: £27,491 − £15,397 = £12,094 taxed at 20% = £2,418.80
 - Intermediate rate: £43,662 − £27,491 = £16,171 taxed at 21% = £3,395.91
-- Higher rate: £48,000 − £43,662 = £4,338 taxed at 42% = £1,821.96
-- **Total tax = £537.13 + £2,418.80 + £3,395.91 + £1,821.96 = £8,173.80**
+- Higher rate: £45,600 − £43,662 = £1,938 taxed at 42% = £813.96
+- **Total tax = £537.13 + £2,418.80 + £3,395.91 + £813.96 = £7,165.80**
 """
 
 _NOTES_NI = """
@@ -127,6 +135,12 @@ contributions.
 
 def _r2(v):
     return round(float(v), 2)
+
+
+def _pension_pct(pay):
+    """A pension rate (3% to 6%) that depends only on the pay, so it takes no extra random draw. Very low
+    salaries get 3%, which keeps the taxable income above the Personal Allowance."""
+    return 3 if pay < 14_000 else (3, 4, 5, 6)[int(pay // 50) % 4]
 
 
 def _banded_calc(amount, bands):
@@ -235,12 +249,25 @@ def generate_gross_annual_pay(level="Higher"):
 def generate_income_tax(level="Higher"):
     name = random.choice(_NAMES)
     salary = random.choice(range(13_000, 145_000, 250))
-    tax, breakdown = _banded_calc(salary, _TAX_BANDS_ANNUAL)
+    pension_pct = _pension_pct(salary)
+    pension = _r2(salary * pension_pct / 100)
+    taxable_income = _r2(salary - pension)
+    tax, breakdown = _banded_calc(taxable_income, _TAX_BANDS_ANNUAL)
 
-    question_text = f"{name}'s gross annual salary is £{salary:,}. Calculate the total income tax {name} pays in a year."
+    question_text = (
+        f"{name}'s gross annual salary is £{salary:,}.\n\n"
+        f"{name} contributes {pension_pct}% of their salary before tax into their pension fund.\n\n"
+        f"Calculate the total income tax {name} pays in a year."
+    )
 
-    scaffold_steps = []
-    worked = []
+    scaffold_steps = [
+        {"prompt": f"Pension for the year = {pension_pct}% of the salary", "answer": pension},
+        {"prompt": "Taxable income = salary − pension", "answer": taxable_income},
+    ]
+    worked = [
+        f"Pension: {pension_pct}% of £{salary:,} = £{pension:,.2f}",
+        f"Taxable income: £{salary:,} − £{pension:,.2f} = £{taxable_income:,.2f}",
+    ]
     for label, lower, upper, taxable, rate, amt in breakdown:
         scaffold_steps.append({
             "prompt": f"{label}: tax on the amount of salary in this band at {rate}%",
@@ -255,7 +282,7 @@ def generate_income_tax(level="Higher"):
 
     # 2022 course report: "using incorrect values when calculating the tax bands"
     whole_starter = None
-    if salary > 15_397:
+    if taxable_income > 15_397:
         whole_starter = _r2(tax - breakdown[1][5] + 15_397 * 0.19)
     return Question(
         question_text=question_text,
@@ -266,11 +293,13 @@ def generate_income_tax(level="Higher"):
         worked_solution=worked,
         notes=_NOTES_INCOME_TAX,
         distractors=distractors(tax, [
+            (_banded_calc(salary, _TAX_BANDS_ANNUAL)[0], "the tax was worked out on the whole salary — take the pension "
+                                                         "off first."),
             (whole_starter, "the whole £15,397 was taxed at 19% — only the £2,827 between £12,570 and £15,397 is "
                             "in the starter band (2022 course report: incorrect values in the tax bands)."),
             (_r2(tax / 12), "that's the tax for one month — the question asks for the year."),
         ]),
-        metadata={**_bands_metadata(_TAX_BANDS_ANNUAL, _TAX_MAX_INCOME, salary), "reference_sheet": _REFERENCE_SHEET},
+        metadata={**_bands_metadata(_TAX_BANDS_ANNUAL, _TAX_MAX_INCOME, taxable_income), "reference_sheet": _REFERENCE_SHEET},
     )
 
 
@@ -418,27 +447,31 @@ def generate_net_annual_tax_given(level="Higher"):
     name = random.choice(_NAMES)
     monthly = random.choice(range(2_400, 6_000, 50))
     annual = monthly * 12
-    annual_tax = _banded_calc(annual, _TAX_BANDS_ANNUAL)[0]
+    pension_pct = _pension_pct(monthly)
+    annual_pension = _r2(annual * pension_pct / 100)
+    annual_tax = _banded_calc(_r2(annual - annual_pension), _TAX_BANDS_ANNUAL)[0]
     ni, breakdown = _banded_calc(monthly, _NI_BANDS_MONTHLY)
     annual_ni = _r2(ni * 12)
-    net = _r2(annual - annual_tax - annual_ni)
+    net = _r2(annual - annual_pension - annual_tax - annual_ni)
 
     question_text = (
         f"{name} is paid a gross salary of £{monthly:,} per month for 12 months.\n\n"
-        f"{name}'s annual income tax deduction is £{annual_tax:,.2f}. {name} has opted out of paying any pension "
-        f"contributions.\n\nCalculate {name}'s net annual salary, after all deductions including National Insurance."
+        f"{name} contributes {pension_pct}% of their salary before tax into their pension fund.\n\n"
+        f"{name}'s annual income tax deduction is £{annual_tax:,.2f}.\n\nCalculate {name}'s net annual salary, after all deductions including National Insurance."
     )
     scaffold_steps = [
+        {"prompt": "Pension for the year", "answer": annual_pension},
         {"prompt": "National Insurance for one month (8% band, plus 2% above £4,189)", "answer": ni},
         {"prompt": "National Insurance for the year = monthly National Insurance × 12", "answer": annual_ni},
-        {"prompt": "Net annual salary = annual salary − income tax − National Insurance", "answer": net},
+        {"prompt": "Net annual salary = annual salary − pension − income tax − National Insurance", "answer": net},
     ]
-    worked = [f"Annual salary = £{monthly:,} × 12 = £{annual:,}"]
+    worked = [f"Annual salary = £{monthly:,} × 12 = £{annual:,}",
+              f"Pension: {pension_pct}% of £{annual:,} = £{annual_pension:,.2f}"]
     for label, lower, upper, taxable, rate, amt in breakdown:
         if rate:
             worked.append(f"{rate}% band: £{upper:,.2f} − £{lower:,.2f} = £{taxable:,.2f} at {rate}% = £{amt:,.2f}")
     worked += [f"National Insurance = £{ni:,.2f} a month = £{annual_ni:,.2f} a year",
-               f"Net annual salary = £{annual:,} − £{annual_tax:,.2f} − £{annual_ni:,.2f} = £{net:,.2f}",
+               f"Net annual salary = £{annual:,} − £{annual_pension:,.2f} − £{annual_tax:,.2f} − £{annual_ni:,.2f} = £{net:,.2f}",
                "The tax is given — don't work it out again (2024 course report)."]
     return Question(
         question_text=question_text,
@@ -449,10 +482,12 @@ def generate_net_annual_tax_given(level="Higher"):
         worked_solution=worked,
         notes=_NOTES_NI,
         distractors=distractors(net, [
-            (_r2(annual - annual_tax), "the National Insurance was left out (2024 Q7(a) course report)."),
-            (_r2(annual - annual_tax - ni), "only one month's National Insurance was taken off — multiply by 12."),
+            (_r2(annual - annual_pension - annual_tax), "the National Insurance was left out (2024 Q7(a) course report)."),
+            (_r2(annual - annual_tax - annual_ni), "the pension wasn't taken off — the pension, the tax and the National "
+                                                   "Insurance all come off."),
+            (_r2(annual - annual_pension - annual_tax - ni), "only one month's National Insurance was taken off — multiply by 12."),
             (_r2(net / 12), "that's the net salary for one month — the question asks for the year."),
-            (_r2(annual - annual_tax - 12 * (monthly - 1_048) * 0.08) if monthly > 4_189 else None,
+            (_r2(annual - annual_pension - annual_tax - 12 * (monthly - 1_048) * 0.08) if monthly > 4_189 else None,
              "8% was charged above £4,189 too — earnings above £4,189 are charged at 2% (2024 Q7(a) marking "
              "instructions)."),
         ]),

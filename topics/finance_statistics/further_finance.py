@@ -42,6 +42,18 @@ NOTES_PAY = """
 **Pay.** Overtime = hours × normal rate × multiplier (time and a half = × 1.5). A bonus is a percentage of the annual basic
 pay. Superannuation is a percentage of salary, paid by employee and employer.
 """
+NOTES_PENSION = """
+**Pensions come off before tax.** A pension is money saved for when you stop working. Money you pay in from your salary
+is not taxed. So take it off **before** you work out income tax.
+
+1. Pension = the percentage of your salary.
+2. Taxable income = salary − your pension.
+3. Work out income tax on the taxable income.
+
+Your employer also pays into your pension. That is extra money from them. It does not come off your salary.
+
+National Insurance is different. It is worked out on your full salary, **before** the pension comes off.
+"""
 NOTES_SDLT = """
 **Property taxes in bands.** Each band is charged only on the part of the price inside it. Add the bands.
 """
@@ -342,8 +354,10 @@ def generate_pension_contributions():
     ctx = f"{random.choice(_NAMES)} earns {gbp(sal)} a year. Their superannuation scheme takes {e}% from the employee and the employer adds {em}%."
     parts = [part("(a)", "Find the employee's yearly contribution.", r2(sal * e / 100), [f"{e}% × {sal} = **{gbp(r2(sal * e / 100))}**"], marks=1),
              part("(b)", "Find the employer's yearly contribution.", r2(sal * em / 100), [f"{em}% × {sal} = **{gbp(r2(sal * em / 100))}**"], marks=1),
-             part("(c)", "Find the total going into the pension each year.", r2(sal * (e + em) / 100), [f"**{gbp(r2(sal * (e + em) / 100))}**"], marks=1)]
-    return question(T, "Income Tax and National Insurance", ctx, parts, NOTES_PAY, "Pension Contributions")
+             part("(c)", "Find the total going into the pension each year.", r2(sal * (e + em) / 100), [f"**{gbp(r2(sal * (e + em) / 100))}**"], marks=1),
+             part("(d)", "Find the salary that income tax is worked out on.", r2(sal - sal * e / 100),
+                  [f"Only the employee's contribution comes off: {gbp(sal)} − {gbp(r2(sal * e / 100))} = **{gbp(r2(sal - sal * e / 100))}**"], marks=1)]
+    return question(T, "Income Tax and National Insurance", ctx, parts, NOTES_PENSION, "Pension Contributions")
 
 
 _LBTT = [(0, 145000, 0), (145000, 250000, 2), (250000, 325000, 5), (325000, 750000, 10), (750000, None, 12)]
