@@ -220,7 +220,7 @@ def generate_other_currency():
 # ── comparing tax systems ──────────────────────────────────────────────────────
 NOTES_TAXCOMPARE = """
 **Comparing tax systems.** Work out each system separately from the **taxable** income, band by band: each rate applies
-only to the part of the income inside its band. Take any pension contribution off the salary first. Then compare the totals, or the percentage of gross pay taken
+only to the part of the income inside its band. Take the person's own pension contribution (not the employer's) off the salary first. Then compare the totals, or the percentage of gross pay taken
 (total tax ÷ gross pay).
 """
 

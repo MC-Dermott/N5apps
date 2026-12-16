@@ -43,16 +43,16 @@ NOTES_PAY = """
 pay. Superannuation is a percentage of salary, paid by employee and employer.
 """
 NOTES_PENSION = """
-**Pensions come off before tax.** A pension is money saved for when you stop working. Money you pay in from your salary
-is not taxed. So take it off **before** you work out income tax.
+**Only YOUR contribution comes off before tax.** A pension is money saved for when you stop working. Two people can pay in:
 
-1. Pension = the percentage of your salary.
-2. Taxable income = salary − your pension.
+- **You** pay in part of your salary. This is not taxed, so take it off **before** you work out income tax.
+- **Your employer** pays in extra money of their own. Do **not** take this off your salary. It was never part of it.
+
+1. Your contribution = your percentage of your salary.
+2. Taxable income = salary − your contribution.
 3. Work out income tax on the taxable income.
 
-Your employer also pays into your pension. That is extra money from them. It does not come off your salary.
-
-National Insurance is different. It is worked out on your full salary, **before** the pension comes off.
+National Insurance is different. It is worked out on your full salary, **before** your contribution comes off.
 """
 NOTES_SDLT = """
 **Property taxes in bands.** Each band is charged only on the part of the price inside it. Add the bands.
@@ -356,7 +356,7 @@ def generate_pension_contributions():
              part("(b)", "Find the employer's yearly contribution.", r2(sal * em / 100), [f"{em}% × {sal} = **{gbp(r2(sal * em / 100))}**"], marks=1),
              part("(c)", "Find the total going into the pension each year.", r2(sal * (e + em) / 100), [f"**{gbp(r2(sal * (e + em) / 100))}**"], marks=1),
              part("(d)", "Find the salary that income tax is worked out on.", r2(sal - sal * e / 100),
-                  [f"Only the employee's contribution comes off: {gbp(sal)} − {gbp(r2(sal * e / 100))} = **{gbp(r2(sal - sal * e / 100))}**"], marks=1)]
+                  [f"Only the employee's own contribution comes off, not the employer's: {gbp(sal)} − {gbp(r2(sal * e / 100))} = **{gbp(r2(sal - sal * e / 100))}**"], marks=1)]
     return question(T, "Income Tax and National Insurance", ctx, parts, NOTES_PENSION, "Pension Contributions")
 
 

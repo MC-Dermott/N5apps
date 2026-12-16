@@ -46,10 +46,11 @@ way to lose marks.
 _NOTES_INCOME_TAX = """
 **Calculating Income Tax (Scottish bands, 2025/26):**
 
-**Take the pension off first.** Money you pay into your pension is not taxed.
+**Take your own pension contribution off first.** Money YOU pay into your pension is not taxed. Money your employer
+pays in is not part of your salary, so never take it off.
 
-1. Work out the pension for the year.
-2. Taxable income = salary − pension.
+1. Work out what you pay in for the year.
+2. Taxable income = salary − your contribution.
 3. Use the tax bands on the taxable income, not on the salary.
 
 | Band | Taxable income | Rate |
