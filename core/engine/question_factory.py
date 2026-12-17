@@ -40,6 +40,9 @@ from topics.numeracy.direct_proportion import (
     generate_direct_proportion_l2,
     generate_direct_proportion_l3,
 )
+from topics.numeracy.best_value import (
+    generate_best_value_question, generate_best_value_l1, generate_best_value_l2, generate_best_value_l3,
+)
 from topics.numeracy.indirect_proportion import (
     generate_indirect_proportion_question,
     generate_indirect_proportion_l1,
@@ -421,6 +424,7 @@ _N5_TOPICS = {
         "Percentages": generate_percentage_question,
         "Probability": generate_numeracy_probability_question,
         "Ratio and Proportion": generate_ratio_and_proportion_question,
+        "Best Value": generate_best_value_question,
         "Speed, Distance and Time": generate_numeracy_sdt_question,
         "Currency Exchange": generate_currency_question,
         "Pie Charts": generate_numeracy_pie_charts_question,
@@ -602,6 +606,11 @@ _N5_LEVELS = {
             "Indirect Proportion: Other Contexts": generate_indirect_proportion_l2,
             "Indirect Proportion: People and Work Rate (Hours and Minutes)": generate_indirect_proportion_hm_l1,
             "Indirect Proportion: Speed and Time (Hours and Minutes)": generate_indirect_proportion_hm_l2,
+        },
+        "Best Value": {
+            "Price per Item": generate_best_value_l1,
+            "Price per Weight": generate_best_value_l2,
+            "Different Units (g and kg)": generate_best_value_l3,
         },
         "Speed, Distance and Time": {
             "Minutes to Hours: Under 60 Minutes": generate_minutes_to_hours_l1,
@@ -1186,6 +1195,8 @@ _CALC_MODE_AWARE = {
     generate_ratio_and_proportion_question, generate_numeracy_sdt_question,
     generate_numeracy_ratio_l1, generate_numeracy_ratio_l2, generate_numeracy_ratio_l3, generate_ratio_scale,
     generate_direct_proportion_l1, generate_direct_proportion_l2, generate_direct_proportion_l3,
+    generate_best_value_question, generate_best_value_l1, generate_best_value_l2, generate_best_value_l3,
+    generate_best_value_question, generate_best_value_l1, generate_best_value_l2,
     generate_indirect_proportion_question, generate_indirect_proportion_l1, generate_indirect_proportion_l2,
     generate_indirect_proportion_hm_question, generate_indirect_proportion_hm_l1, generate_indirect_proportion_hm_l2,
     generate_minutes_to_hours_question, generate_minutes_to_hours_l2,
