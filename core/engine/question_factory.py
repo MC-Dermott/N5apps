@@ -1195,7 +1195,6 @@ _CALC_MODE_AWARE = {
     generate_ratio_and_proportion_question, generate_numeracy_sdt_question,
     generate_numeracy_ratio_l1, generate_numeracy_ratio_l2, generate_numeracy_ratio_l3, generate_ratio_scale,
     generate_direct_proportion_l1, generate_direct_proportion_l2, generate_direct_proportion_l3,
-    generate_best_value_question, generate_best_value_l1, generate_best_value_l2, generate_best_value_l3,
     generate_best_value_question, generate_best_value_l1, generate_best_value_l2,
     generate_indirect_proportion_question, generate_indirect_proportion_l1, generate_indirect_proportion_l2,
     generate_indirect_proportion_hm_question, generate_indirect_proportion_hm_l1, generate_indirect_proportion_hm_l2,
